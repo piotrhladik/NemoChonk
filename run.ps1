@@ -9,12 +9,16 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
+if (!$env:HIP_PATH) { $env:HIP_PATH = 'C:\Program Files\AMD\ROCm\7.1\' }
+$env:AMD_LOG_LEVEL = '0'
+$env:TMP = $env:TEMP = $env:TMPDIR = (New-Item -ItemType Directory -Force "$Root\target\release\hip_tmp").FullName
 
 $Exe = Join-Path $Root "target\release\nemochonk-cli.exe"
 if (-not (Test-Path $Exe)) {
     throw "Release binary not found at $Exe. Build with: cargo build --release -p nemochonk-cli"
 }
 
+if (!(Test-Path -LiteralPath $Model -PathType Leaf)) { throw "Model missing. Run setup.ps1 first." }
 $TokArgs = @()
 if ($Tokenizer -ne "") {
     $TokArgs = @("--tokenizer", $Tokenizer)
@@ -42,3 +46,4 @@ if ($Chat) {
     }
     & $Exe serve --model $Model @TokArgs --host 127.0.0.1 --port $Port --max-ctx $MaxCtx --graph-segments 4
 }
+exit $LASTEXITCODE

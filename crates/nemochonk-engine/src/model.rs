@@ -2572,7 +2572,7 @@ mod tests {
         assert!(m.compared > 0 && m.max_err <= 1e-5 && m.bit_diff == 0);
         // Share one model load with the long-context selection regression.
         let tok = nemochonk_tokenizer::TekkenTokenizer::from_file(Path::new(
-            r"G:\nemochonk_raw\tekken.json",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/tekken.json"),
         ))
         .unwrap();
         let ids = tok.encode(include_str!("../../../docs/architecture_verified.md"), true);

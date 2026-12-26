@@ -173,6 +173,7 @@ fn resolve_tokenizer_path(model_path: &str, explicit: Option<String>) -> String 
         cands.push(parent.join("tekken.json"));
     }
     cands.push(Path::new("models/tekken.json").to_path_buf());
+    cands.push(Path::new("nemochonk_raw/tekken.json").to_path_buf());
     cands.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/tekken.json"));
     cands.push(Path::new(r"G:\nemochonk_raw\tekken.json").to_path_buf());
     for c in cands {

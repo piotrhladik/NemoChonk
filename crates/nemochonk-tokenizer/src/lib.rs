@@ -310,7 +310,7 @@ mod tests {
     use super::*;
     #[test]
     fn v15_matches_mistral_common_1_13_1() {
-        let t = TekkenTokenizer::from_file(Path::new(r"G:\nemochonk_raw\tekken.json")).unwrap();
+        let t = TekkenTokenizer::from_file(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/tekken.json"))).unwrap();
         for (effort, id) in [
             (Effort::Low, 2358),
             (Effort::High, 34037),
@@ -335,10 +335,7 @@ mod tests {
 
     #[test]
     fn tekken_roundtrip_en_pl_code() {
-        let p = Path::new(r"G:\nemochonk_raw\tekken.json");
-        if !p.exists() {
-            return;
-        }
+        let p = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/tekken.json"));
         let tok = TekkenTokenizer::from_file(p).expect("load tekken.json");
         assert_eq!(tok.vocab_size(), 262_144);
         let samples = [

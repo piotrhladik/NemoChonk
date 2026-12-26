@@ -1,9 +1,12 @@
 models/*.nchonk
 models/*.json
+**/tekken.json
 !models/zipf_counts_2k.json
 *.nchonk
 *.nchonk.partial
 .env
+.venv/
+eval_100q_local.json
 .env.*
 *.pem
 *.key

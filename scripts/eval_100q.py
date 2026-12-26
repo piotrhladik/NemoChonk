@@ -152,10 +152,30 @@ def query_api(url: str, prompt: str, max_tokens: int, temp: float = 0.0, seed: i
 
 
 def grade_math(resp: str, expected: str) -> bool:
-    if expected in ("YES", "NO"):
-        return bool(re.search(rf"\b{expected}\b", resp.strip().upper()))
-    nums = re.findall(r"-?\d+", resp.replace(",", ""))
-    return expected in nums
+    # These prompts explicitly require a single integer or YES/NO.
+    return resp.strip().upper() == expected
+
+
+def rescore(path):
+    """Regrade saved math answers without executing any generated code."""
+    with open(path, encoding="utf-8-sig") as src:
+        rows = json.load(src)["results"]
+    expected = {tid: answer for tid, _, answer in MATH_TASKS}
+    ids = {tid for tasks in (MATH_TASKS, CODE_TASKS, EN_TASKS, PL_TASKS)
+           for tid, _, _ in tasks}
+    if len(rows) != len(ids) or {r["id"] for r in rows} != ids:
+        raise ValueError("Expected one saved answer per task")
+    total = math = 0
+    for row in rows:
+        tid = row["id"]
+        ok = row["ok"]
+        if tid in expected:
+            ok = grade_math(row["response"], expected[tid])
+            math += ok
+            if ok != row["ok"]:
+                print(tid, "expected", expected[tid], "received", repr(row["response"]))
+        total += ok
+    print(f"Strict math {math}/{len(expected)}, overall {total}/{len(rows)} (other grades retained)")
 
 
 def grade_code(resp: str, tests: str) -> tuple[bool, str]:
@@ -179,9 +199,17 @@ def grade_code(resp: str, tests: str) -> tuple[bool, str]:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:8080/v1/chat/completions")
-    ap.add_argument("--out", default="docs/benchmarks/eval_100q_fwht64.json")
+    ap.add_argument("--out", default="eval_100q_local.json")
+    ap.add_argument("--rescore", metavar="JSON", help="Regrade saved math answers offline")
+    ap.add_argument("--allow-code-execution", action="store_true", help="Run generated Python. Use only in a disposable isolated environment.")
     ap.add_argument("--limit", type=int, default=100)
     args = ap.parse_args()
+    if args.rescore:
+        return rescore(args.rescore)
+    if not 1 <= args.limit <= 100:
+        ap.error("limit must be between 1 and 100")
+    if args.limit > len(MATH_TASKS) and not args.allow_code_execution:
+        ap.error("Generated Python is untrusted. Use --rescore, --limit 35, or run with --allow-code-execution in an isolated disposable environment.")
 
     all_tasks = []
     for tid, p, exp in MATH_TASKS:
@@ -241,7 +269,7 @@ def main():
         "elapsed_s": round(time.perf_counter() - t_start, 2),
         "results": results,
     }
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
     print(f"[measured] FINAL 100Q SCORE: {total_ok}/{len(results)} | {summary['domains']}")

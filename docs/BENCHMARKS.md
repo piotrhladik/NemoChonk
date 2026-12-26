@@ -3,24 +3,30 @@
 Hardware: Windows 11 Pro | AMD Radeon RX 7900 XT (20 GB GDDR6, `gfx1100`, ROCm 7.1) | Ryzen 5 7500F (6C/12T, AVX-512F/BW/VNNI, F16C) | 32 GB DDR5-6000 | PCIe 4.0 x16.
 Default model: `models/nemochonk-nano-95b-fwht64.nchonk` (`36,005,498,649` B, `157` hot MXFP4 / `355` cold FWHT64-LM `g64`, `17,588,551,680` B RAM cold bank, `18,255,444,680` B `DeviceBuf` @ 131K).
 
-## 1. 100-Question Disjoint Benchmark (`scripts/eval_100q.py`)
+## 1. Local 100-question smoke test (`scripts/eval_100q.py`)
 
 Run against live `http://127.0.0.1:8080/v1/chat/completions` (`direct=true`, `reasoning_effort=low`, `temperature=0.0`, `seed=42`).
 *Scope note:* These are compact deterministic smoke/unit tasks (averaging ~35-40 tokens per question), NOT full HumanEval or MATH-500.
-Raw outputs: [eval_100q_fwht64.json](benchmarks/eval_100q_fwht64.json).
+[Original responses and historical grades](benchmarks/eval_100q_fwht64.json). The original scorer counted any occurrence of the expected integer and reported 90/100. Strict offline rescoring requires the entire trimmed math response to equal the answer. Two prior passes failed. Item m22 returned a correct calculation with extra text, and m24 had the expected digit in a denominator but gave the wrong answer. All 65 non-math grades were retained. No model regeneration or Python execution was used for rescoring.
+
+```powershell
+py scripts/eval_100q.py --rescore docs/benchmarks/eval_100q_fwht64.json
+```
+
+Safety: full live runs of eval_100q.py and release_sanity_audit.py execute model-generated Python. A subprocess is not a sandbox. Both require explicit `--allow-code-execution` and should only be used in a disposable isolated environment without credentials or access to personal files.
 
 | Domain | Verifier | Passed / Total | Accuracy |
 |---|---|---:|---:|
-| Math & Logic | Exact numeric / `YES`/`NO` | `27 / 35` | `77.1%` |
+| Math & Logic | Exact numeric / `YES`/`NO` | `25 / 35` | `71.4%` |
 | Coding (Python) | Subprocess unit test execution | `35 / 35` | `100.0%` |
-| English Factual / Instruction | Strict regex / exact | `14 / 15` | `93.3%` |
-| Polish Factual / Instruction | Strict regex / exact | `14 / 15` | `93.3%` |
-| **Total** | | **`90 / 100`** | **`90.0%`** |
+| English Factual / Instruction | Case-insensitive regex search | `14 / 15` | `93.3%` |
+| Polish Factual / Instruction | Case-insensitive regex search | `14 / 15` | `93.3%` |
+| **Total** | | **`88 / 100`** | **`88.0%`** |
 
 `[measured]` Wall-clock time: `56.7s` (`1.76 q/s`). Live `/api/metrics` after 107 requests: `prefill_tok_s=144.86`, `decode_tok_s=77.10`, `process_faults=2`, `vram_bytes=18255444680`.
 
 Failed items (raw, unmodified):
-- `math`: `m02` (`'55'`), `m03` (`'1023'`), `m13` (`'81'`), `m14` (`'13'`), `m18` (`'25'`), `m25` (`'2'`), `m31` (`'40'`), `m35` (`'11'`). Note: `direct=true` disables chain-of-thought.
+- `math`: `m02` (`'55'`), `m03` (`'1023'`), `m13` (`'81'`), `m14` (`'13'`), `m18` (`'25'`), `m22` (`2^6 = 64`), `m24` (`(19 - 3*5)/2 = 4`), `m25` (`'2'`), `m31` (`'40'`), `m35` (`'11'`). Note: `direct=true` disables chain-of-thought.
 - `en`: `e05` (`'6'`).
 - `pl`: `p07` (`'120'`).
 
@@ -31,10 +37,10 @@ Raw runtime logs are kept locally.
 
 | Arm | Tokens | `mean_NLL` | `PPL = exp(NLL)` | `mean_KL(MXFP4 \|\| arm)` | `top-1` Agree vs MXFP4 |
 |---|---:|---:|---:|---:|---:|
-| **Full Raw `MXFP4`** | `192` | `1.747711` | `5.7414` | `0.000000` | `192/192` (`100.00%`) |
+| **Raw `MXFP4` cold experts** | `192` | `1.747711` | `5.7414` | `0.000000` | `192/192` (`100.00%`) |
 | **`FWHT64-LM` Prod (`2.25 bpw` cold)** | `192` | `1.868433` | `6.4781` | `0.166089` | **`164/192` (`85.42%`)** |
 
-`[measured]` Delta vs full raw `MXFP4`: `+0.120722` NLL (`1.128x` perplexity ratio).
+`[measured]` Delta vs the same engine using original MXFP4 cold expert weights: `+0.120722` NLL (`1.128x` perplexity ratio).
 `[measured]` GDP Turn-Boundary Checkpoint Parity (`31,653,888 B = 30.19 MiB`, 32L state + conv1d): **`restore_ms=14.151`, `max_abs_err=0.000000e0`, `bit_diffs=0/262144`**.
 
 ## 3. Real-Text 45.8K Needle-in-a-Haystack (`scripts/needle_32k.py`)
@@ -91,7 +97,7 @@ Raw untruncated transcripts: [release_sanity_audit.md](benchmarks/release_sanity
 - Binary found: `G:\llama-qwen4\llama-bench.exe` and `llama-server.exe`.
 - Comparable `NemoChonk-Nano-95B` GGUF on disk: **NONE** (only 4B-35B GGUFs such as `Qwen4-35B-A3B`, `Qwen3.8-27B`, `Muse-Glimmer-1.5-30B`, `gpt-oss-20b` are present).
 - Per project anti-hype discipline, no unmatched 35B speed is substituted as a 95B head-to-head.
-## Synthetic 28K diagnostic
+## 7. HTTP tool and cache test
 
 [measured] Separate HTTP check on FWHT64 with 32768 context and four graph segments. Run scripts/live_tool_roundtrip.py against a fresh server. HIGH, greedy, seed 42. The first three requests used SSE and the fourth used JSON. Reasoning was omitted from history. The read function used fixture responses only.
 
@@ -103,6 +109,8 @@ Raw untruncated transcripts: [release_sanity_audit.md](benchmarks/release_sanity
 | WAVE-729 | 170 | 158 | 111 | 54.57 |
 
 [measured] Both JSON arguments parsed and no tested control markers leaked. Release workspace excluding bench-harness passed 34 tests, zero compiler warnings. The live client did not exercise a multi-kilobyte call. UTF-8 argument splitting was tested in Rust.
+
+## 8. Synthetic 28K diagnostic
 
 [measured] Run `nemochonk-cli --profile-components --profile-28k --max-ctx 32768 --graph-segments 8`. Fixed synthetic KV, 16 measured tokens. Graph median 14.2398 ms/token, ready CPU replay 12.9501, pre-acknowledged GPU pass 13.1346. Exposed CPU delta 1.2897 ms, ready minus pre-acknowledged -0.1844 ms. This negative difference cannot resolve PCIe or host costs. Process fault deltas 161/0/0 include soft faults. No hard paging time measured.
 

@@ -76,6 +76,8 @@ def check_python_fib(text: str) -> tuple[bool, str]:
         Path(tf).unlink(missing_ok=True)
 
 def main() -> None:
+    if "--allow-code-execution" not in sys.argv:
+        raise SystemExit("This audit executes generated Python. Use --allow-code-execution only in a disposable isolated environment.")
     t_start = time.time()
     results = []
 

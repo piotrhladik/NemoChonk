@@ -2752,10 +2752,7 @@ mod tests {
 
     #[test]
     fn tekken_v15_tool_prompt_and_result_history() {
-        let p = Path::new(r"G:\nemochonk_raw\tekken.json");
-        if !p.exists() {
-            return;
-        }
+        let p = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/tekken.json"));
         let tok = TekkenTokenizer::from_file(p).expect("load tekken");
         let tools = serde_json::json!([{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}]);
         let msgs = vec![
@@ -2805,10 +2802,7 @@ mod tests {
 
     #[test]
     fn stream_splitter_isolates_think_and_json_content() {
-        let p = Path::new(r"G:\nemochonk_raw\tekken.json");
-        if !p.exists() {
-            return;
-        }
+        let p = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/tekken.json"));
         let tok = TekkenTokenizer::from_file(p).expect("load tekken");
         let mut seq = vec![THINK_ID];
         seq.extend(tok.encode_literal_ids("abc reasoning").unwrap());
