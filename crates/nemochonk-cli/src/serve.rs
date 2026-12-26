@@ -17,7 +17,7 @@ use nemochonk_engine::{
     EngineError, GdpCheckpoint, LoadedModel,
 };
 use nemochonk_tokenizer::{
-    Effort, TekkenTokenizer, ARGS_ID, AVAILABLE_TOOLS_ID, BOS_ID, CALL_ID_ID,
+    Effort, TekkenTokenizer, ARGS_ID, AVAILABLE_TOOLS_ID, BOS_ID,
     END_AVAILABLE_TOOLS_ID, END_INST_ID, END_SETTINGS_ID, END_SYSTEM_PROMPT_ID, END_THINK_ID,
     END_TOOL_RESULTS_ID, EOS_ID, INST_ID, SETTINGS_ID, SYSTEM_PROMPT_ID, THINK_ID, TOOL_CALLS_ID,
     TOOL_RESULTS_ID,
@@ -256,6 +256,7 @@ pub struct ChatMessage {
     #[serde(default)]
     pub tool_calls: Option<Vec<OpenAIToolCall>>,
     #[serde(default)]
+    #[allow(dead_code)] // Transport metadata, deliberately excluded from v15 prompts.
     pub tool_call_id: Option<String>,
     #[serde(default)]
     #[allow(dead_code)]
@@ -915,10 +916,7 @@ pub fn build_prompt_ids_with_tools(
                             tok.encode_literal_ids(&tc.function.name)
                                 .map_err(|e| e.to_string())?,
                         );
-                        if !tc.id.is_empty() {
-                            ids.push(CALL_ID_ID);
-                            ids.extend(tok.encode_literal_ids(&tc.id).map_err(|e| e.to_string())?);
-                        }
+                        // Tekken v15 inherits v13: IDs live only on the API wire.
                         ids.push(ARGS_ID);
                         let args_str = if tc.function.arguments.trim().is_empty() {
                             "{}"
@@ -939,12 +937,6 @@ pub fn build_prompt_ids_with_tools(
                     started = true;
                 }
                 ids.push(TOOL_RESULTS_ID);
-                if let Some(ref cid) = msg.tool_call_id {
-                    if !cid.is_empty() {
-                        ids.push(CALL_ID_ID);
-                        ids.extend(tok.encode_literal_ids(cid).map_err(|e| e.to_string())?);
-                    }
-                }
                 ids.extend(
                     tok.encode_literal_ids(&msg.text())
                         .map_err(|e| e.to_string())?,
@@ -1564,6 +1556,14 @@ impl StreamSplitter {
         (r_rem, c_rem)
     }
 
+    // A native marker followed by undecodable arguments is not an ordinary answer.
+    fn validate_stop(&self, calls: &[OpenAIToolCall]) -> Result<(), EngineError> {
+        if !self.tool_ids.is_empty() && calls.is_empty() {
+            return Err(EngineError::Invalid("Malformed native tool call".into()));
+        }
+        Ok(())
+    }
+
     pub fn finalize(
         &self,
         tok: &TekkenTokenizer,
@@ -1575,9 +1575,6 @@ impl StreamSplitter {
             split_think_and_tools(&content_raw, self.tools_active);
         if !tool_raw.is_empty() && self.tools_active {
             let (_, parsed_calls) = parse_tool_calls(&tool_raw);
-            if parsed_calls.is_empty() {
-                eprintln!("[serve] dropped malformed tool call");
-            }
             calls.extend(parsed_calls);
         }
         let mut reasoning = think_raw.trim().to_string();
@@ -1898,6 +1895,18 @@ fn generate_blocking(
 
     let (r_rem, c_rem) = splitter.flush_remaining(tok);
     let (reasoning_opt, content_opt, tool_calls) = splitter.finalize(tok);
+    if finish_reason == "stop" && !telemetry.cancel_flag.load(Ordering::Acquire) {
+        if let Err(err) = splitter.validate_stop(&tool_calls) {
+            if let Some(tx) = stream_tx {
+                let error = serde_json::json!({"error":{
+                    "message":err.to_string(),"type":"invalid_tool_call"
+                }});
+                let _ = tx.send(Ok(Event::default().data(error.to_string())));
+                let _ = tx.send(Ok(Event::default().data("[DONE]")));
+            }
+            return Err(err);
+        }
+    }
     if !tool_calls.is_empty() {
         finish_reason = "tool_calls";
     }
@@ -2794,10 +2803,46 @@ mod tests {
         assert!(ids.contains(&AVAILABLE_TOOLS_ID));
         assert!(ids.contains(&END_AVAILABLE_TOOLS_ID));
         assert!(ids.contains(&TOOL_CALLS_ID));
-        assert!(ids.contains(&CALL_ID_ID));
+        assert!(!ids.contains(&nemochonk_tokenizer::CALL_ID_ID));
+        let start = ids.iter().position(|&id| id == TOOL_CALLS_ID).unwrap();
+        let end = ids.iter().position(|&id| id == END_TOOL_RESULTS_ID).unwrap();
+        let mut expected = vec![TOOL_CALLS_ID];
+        expected.extend(tok.encode_literal_ids("get_weather").unwrap());
+        expected.push(ARGS_ID);
+        expected.extend(tok.encode_literal_ids(r#"{"city":"Warsaw"}"#).unwrap());
+        expected.extend([EOS_ID, TOOL_RESULTS_ID]);
+        expected.extend(tok.encode_literal_ids(r#"{"temp_c":2}"#).unwrap());
+        expected.push(END_TOOL_RESULTS_ID);
+        assert_eq!(&ids[start..=end], expected.as_slice());
         assert!(ids.contains(&ARGS_ID));
         assert!(ids.contains(&TOOL_RESULTS_ID));
         assert!(ids.contains(&END_TOOL_RESULTS_ID));
+    }
+
+    #[test]
+    fn plan_followed_by_malformed_native_call_cannot_finish_as_stop() {
+        let p = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../models/tekken.json"));
+        let tok = TekkenTokenizer::from_file(p).expect("load tekken");
+        let mut sp = StreamSplitter::new(true);
+        for id in tok.encode_literal_ids("I will inspect the directory.").unwrap() {
+            sp.push_token(id, &tok);
+        }
+        assert!(sp.validate_stop(&sp.finalize(&tok).2).is_ok());
+        sp.push_token(TOOL_CALLS_ID, &tok);
+        for id in tok.encode_literal_ids("glob").unwrap() {
+            sp.push_token(id, &tok);
+        }
+        sp.push_token(ARGS_ID, &tok);
+        for id in tok.encode_literal_ids(r#"{"pattern":"**/*""#).unwrap() {
+            sp.push_token(id, &tok);
+        }
+        assert!(sp.validate_stop(&sp.finalize(&tok).2).is_err());
+        for id in tok.encode_literal_ids("}").unwrap() {
+            sp.push_token(id, &tok);
+        }
+        let calls = sp.finalize(&tok).2;
+        assert_eq!(calls.len(), 1);
+        assert!(sp.validate_stop(&calls).is_ok());
     }
 
     #[test]
