@@ -40,7 +40,10 @@ use tokio_stream::wrappers::UnboundedReceiverStream;
 
 const INDEX_HTML: &str = include_str!("web/index.html");
 const DEFAULT_SETTINGS_PATH: &str = "models/serve_settings.json";
+const DEFAULT_PRESETS_PATH: &str = "models/serve_presets.json";
+const DEFAULT_HISTORY_PATH: &str = "models/serve_history.json";
 const MAX_LOGS: usize = 100;
+const MAX_HISTORY: usize = 200;
 const CTX_PRESETS: [usize; 9] = [
     4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
 ];
@@ -118,22 +121,159 @@ pub fn settings_path() -> PathBuf {
     PathBuf::from(DEFAULT_SETTINGS_PATH)
 }
 
+pub fn presets_path() -> PathBuf {
+    PathBuf::from(DEFAULT_PRESETS_PATH)
+}
+
+pub fn history_path() -> PathBuf {
+    PathBuf::from(DEFAULT_HISTORY_PATH)
+}
+
+fn write_json_atomic<T: Serialize + ?Sized>(path: &Path, value: &T) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let json = serde_json::to_string_pretty(value)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json)?;
+    std::fs::rename(&tmp, path)
+}
+
 pub fn load_saved_settings(path: &Path) -> Option<SavedSettings> {
     let raw = std::fs::read_to_string(path).ok()?;
     serde_json::from_str(&raw).ok()
 }
 
 pub fn save_settings(path: &Path, cfg: &RuntimeConfig) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
+    write_json_atomic(path, &SavedSettings::from_runtime(cfg))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PresetEntry {
+    pub name: String,
+    pub builtin: bool,
+    pub max_ctx: Option<usize>,
+    pub thinking_mode: String,
+    pub block_tools: bool,
+    pub temp: f32,
+    pub top_p: f32,
+    pub repeat_penalty: f32,
+    pub max_tokens: Option<usize>,
+}
+
+pub fn builtin_presets() -> Vec<PresetEntry> {
+    vec![
+        PresetEntry {
+            name: "Fast Chat".into(),
+            builtin: true,
+            max_ctx: None,
+            thinking_mode: "off".into(),
+            block_tools: false,
+            temp: 0.4,
+            top_p: 0.95,
+            repeat_penalty: 1.05,
+            max_tokens: None,
+        },
+        PresetEntry {
+            name: "Coding / Tools".into(),
+            builtin: true,
+            max_ctx: None,
+            thinking_mode: "high".into(),
+            block_tools: false,
+            temp: 0.2,
+            top_p: 0.95,
+            repeat_penalty: 1.05,
+            max_tokens: None,
+        },
+        PresetEntry {
+            name: "Deep Reasoning".into(),
+            builtin: true,
+            max_ctx: None,
+            thinking_mode: "max".into(),
+            block_tools: false,
+            temp: 0.2,
+            top_p: 0.95,
+            repeat_penalty: 1.05,
+            max_tokens: None,
+        },
+        PresetEntry {
+            name: "Deterministic Eval".into(),
+            builtin: true,
+            max_ctx: None,
+            thinking_mode: "high".into(),
+            block_tools: true,
+            temp: 0.0,
+            top_p: 1.0,
+            repeat_penalty: 1.0,
+            max_tokens: None,
+        },
+    ]
+}
+
+pub fn load_custom_presets(path: &Path) -> Vec<PresetEntry> {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(mut items) = serde_json::from_str::<Vec<PresetEntry>>(&raw) else {
+        return Vec::new();
+    };
+    for item in &mut items {
+        item.builtin = false;
     }
-    let json = serde_json::to_string_pretty(&SavedSettings::from_runtime(cfg))
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, json)?;
-    std::fs::rename(&tmp, path)
+    items
+}
+
+pub fn save_custom_presets(path: &Path, items: &[PresetEntry]) -> std::io::Result<()> {
+    write_json_atomic(path, items)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct HistoryEntry {
+    pub ts: u64,
+    pub req_id: String,
+    pub model_name: String,
+    pub max_ctx: usize,
+    pub thinking_mode: String,
+    pub prompt_tok: usize,
+    pub gen_tok: usize,
+    pub cached_tokens: usize,
+    pub prefill_tok_s: Option<f64>,
+    pub decode_tok_s: Option<f64>,
+    pub hot_hit_pct: Option<f64>,
+    pub cpu_zero_skip_pct: Option<f64>,
+    pub faults: Option<u64>,
+    pub finish_reason: String,
+    pub stream: bool,
+}
+
+pub fn load_history(path: &Path) -> VecDeque<HistoryEntry> {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return VecDeque::new();
+    };
+    let Ok(mut items) = serde_json::from_str::<VecDeque<HistoryEntry>>(&raw) else {
+        return VecDeque::new();
+    };
+    while items.len() > MAX_HISTORY {
+        items.pop_front();
+    }
+    items
+}
+
+pub fn save_history(path: &Path, items: &VecDeque<HistoryEntry>) -> std::io::Result<()> {
+    write_json_atomic(path, items)
+}
+
+fn push_history(history: &Mutex<VecDeque<HistoryEntry>>, entry: HistoryEntry) {
+    if let Ok(mut q) = history.lock() {
+        if q.len() >= MAX_HISTORY {
+            q.pop_front();
+        }
+        q.push_back(entry);
+        let _ = save_history(&history_path(), &q);
+    }
 }
 
 #[derive(Clone)]
@@ -251,6 +391,8 @@ pub struct AppState {
     pub job_tx: std::sync::mpsc::Sender<EngineCmd>,
     pub cfg: Mutex<RuntimeConfig>,
     pub logs: Mutex<VecDeque<LogEntry>>,
+    pub presets: Mutex<Vec<PresetEntry>>,
+    pub history: Mutex<VecDeque<HistoryEntry>>,
     pub telemetry: Arc<LiveTelemetry>,
     pub use_graph: bool,
 }
@@ -373,6 +515,24 @@ pub struct LoadRequest {
     pub repeat_penalty: Option<f32>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub max_tokens: Option<Option<usize>>,
+}
+
+#[derive(Deserialize)]
+pub struct PresetSaveRequest {
+    pub name: String,
+    pub max_ctx: Option<usize>,
+    pub thinking_mode: String,
+    pub block_tools: bool,
+    pub temp: f32,
+    pub top_p: f32,
+    pub repeat_penalty: f32,
+    #[serde(default)]
+    pub max_tokens: Option<usize>,
+}
+
+#[derive(Deserialize)]
+pub struct PresetDeleteRequest {
+    pub name: String,
 }
 
 #[derive(Deserialize)]
@@ -1229,6 +1389,261 @@ async fn api_logs_handler(State(state): State<Arc<AppState>>) -> Json<serde_json
         .map(|q| q.iter().cloned().collect())
         .unwrap_or_default();
     Json(serde_json::json!({ "logs": list }))
+}
+
+fn validate_tuning_fields(
+    thinking_mode: &str,
+    temp: f32,
+    top_p: f32,
+    repeat_penalty: f32,
+    max_tokens: Option<usize>,
+    max_ctx: Option<usize>,
+) -> Result<String, String> {
+    thinking_mode_to_tekken(thinking_mode)?;
+    if !temp.is_finite() || temp < 0.0 {
+        return Err("temp must be finite and >= 0".into());
+    }
+    if !top_p.is_finite() || top_p <= 0.0 || top_p > 1.0 {
+        return Err("top_p must be in (0, 1]".into());
+    }
+    if !repeat_penalty.is_finite() || repeat_penalty < 1.0 {
+        return Err("repeat_penalty must be >= 1.0".into());
+    }
+    if let Some(mt) = max_tokens {
+        if mt == 0 || mt > MAX_SUPPORTED_CTX {
+            return Err(format!("max_tokens must be in 1..={MAX_SUPPORTED_CTX}"));
+        }
+    }
+    if let Some(ctx) = max_ctx {
+        if !(1024..=MAX_SUPPORTED_CTX).contains(&ctx) {
+            return Err(format!("max_ctx must be in 1024..={MAX_SUPPORTED_CTX}"));
+        }
+    }
+    Ok(thinking_mode.trim().to_ascii_lowercase())
+}
+
+async fn api_save_handler(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<LoadRequest>,
+) -> Response {
+    let saved_res = {
+        let Ok(mut c) = state.cfg.lock() else {
+            return json_err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "server_error",
+                "config lock",
+            );
+        };
+        let next_path = if let Some(ref raw) = req.model_path {
+            match canonical_model(raw) {
+                Ok(p) => p,
+                Err(e) => return bad_req(e),
+            }
+        } else {
+            c.model_path.clone()
+        };
+        let next_ctx = req.max_ctx.unwrap_or(c.max_ctx);
+        let next_tm = req.thinking_mode.as_deref().unwrap_or(&c.thinking_mode);
+        let next_temp = req.temp.unwrap_or(c.temp);
+        let next_top_p = req.top_p.unwrap_or(c.top_p);
+        let next_rp = req.repeat_penalty.unwrap_or(c.repeat_penalty);
+        let next_mt = req.max_tokens.unwrap_or(c.max_tokens);
+        let norm_tm = match validate_tuning_fields(
+            next_tm,
+            next_temp,
+            next_top_p,
+            next_rp,
+            next_mt,
+            Some(next_ctx),
+        ) {
+            Ok(v) => v,
+            Err(e) => return bad_req(e),
+        };
+        let mut to_save = c.clone();
+        to_save.model_path = next_path;
+        to_save.max_ctx = next_ctx;
+        to_save.thinking_mode = norm_tm.clone();
+        if let Some(bt) = req.block_tools {
+            to_save.block_tools = bt;
+            c.block_tools = bt;
+        }
+        to_save.temp = next_temp;
+        to_save.top_p = next_top_p;
+        to_save.repeat_penalty = next_rp;
+        to_save.max_tokens = next_mt;
+        // Apply non-reload sampling/mode fields live; preserve loaded model_path/max_ctx until LOAD/APPLY.
+        c.thinking_mode = norm_tm;
+        c.temp = next_temp;
+        c.top_p = next_top_p;
+        c.repeat_penalty = next_rp;
+        c.max_tokens = next_mt;
+        save_settings(&settings_path(), &to_save)
+    };
+    match saved_res {
+        Ok(()) => {
+            push_log(
+                &state.logs,
+                LogEntry {
+                    ts: unix_ts(),
+                    level: "INFO",
+                    endpoint: "/api/save",
+                    prompt_tok: 0,
+                    gen_tok: 0,
+                    prefill_tok_s: None,
+                    decode_tok_s: None,
+                    status: "200".into(),
+                    message: "Settings saved to models/serve_settings.json".into(),
+                },
+            );
+            api_config_handler(State(state)).await
+        }
+        Err(e) => json_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            format!("save failed: {e}"),
+        ),
+    }
+}
+
+async fn api_presets_handler(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let mut all = builtin_presets();
+    if let Ok(custom) = state.presets.lock() {
+        all.extend(custom.iter().cloned());
+    }
+    Json(serde_json::json!({ "presets": all }))
+}
+
+async fn api_presets_save_handler(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<PresetSaveRequest>,
+) -> Response {
+    let name = req.name.trim().to_string();
+    if name.is_empty() || name.len() > 64 {
+        return bad_req("preset name must be 1..=64 chars");
+    }
+    if builtin_presets()
+        .iter()
+        .any(|p| p.name.eq_ignore_ascii_case(&name))
+    {
+        return bad_req("cannot overwrite built-in preset name");
+    }
+    let norm_tm = match validate_tuning_fields(
+        &req.thinking_mode,
+        req.temp,
+        req.top_p,
+        req.repeat_penalty,
+        req.max_tokens,
+        req.max_ctx,
+    ) {
+        Ok(v) => v,
+        Err(e) => return bad_req(e),
+    };
+    let entry = PresetEntry {
+        name: name.clone(),
+        builtin: false,
+        max_ctx: req.max_ctx,
+        thinking_mode: norm_tm,
+        block_tools: req.block_tools,
+        temp: req.temp,
+        top_p: req.top_p,
+        repeat_penalty: req.repeat_penalty,
+        max_tokens: req.max_tokens,
+    };
+    let save_res = {
+        let Ok(mut list) = state.presets.lock() else {
+            return json_err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "server_error",
+                "presets lock",
+            );
+        };
+        if let Some(existing) = list
+            .iter_mut()
+            .find(|p| p.name.eq_ignore_ascii_case(&name))
+        {
+            *existing = entry;
+        } else {
+            list.push(entry);
+        }
+        save_custom_presets(&presets_path(), &list)
+    };
+    match save_res {
+        Ok(()) => api_presets_handler(State(state)).await.into_response(),
+        Err(e) => json_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            format!("preset save failed: {e}"),
+        ),
+    }
+}
+
+async fn api_presets_delete_handler(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<PresetDeleteRequest>,
+) -> Response {
+    let target = req.name.trim();
+    if target.is_empty() {
+        return bad_req("preset name required");
+    }
+    if builtin_presets()
+        .iter()
+        .any(|p| p.name.eq_ignore_ascii_case(target))
+    {
+        return bad_req("cannot delete built-in preset");
+    }
+    let res = {
+        let Ok(mut list) = state.presets.lock() else {
+            return json_err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "server_error",
+                "presets lock",
+            );
+        };
+        let before = list.len();
+        list.retain(|p| !p.name.eq_ignore_ascii_case(target));
+        if list.len() == before {
+            return bad_req("preset not found");
+        }
+        save_custom_presets(&presets_path(), &list)
+    };
+    match res {
+        Ok(()) => api_presets_handler(State(state)).await.into_response(),
+        Err(e) => json_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            format!("preset delete failed: {e}"),
+        ),
+    }
+}
+
+async fn api_history_handler(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let items: Vec<HistoryEntry> = state
+        .history
+        .lock()
+        .map(|q| q.iter().cloned().collect())
+        .unwrap_or_default();
+    Json(serde_json::json!({ "history": items }))
+}
+
+async fn api_history_clear_handler(State(state): State<Arc<AppState>>) -> Response {
+    let res = if let Ok(mut q) = state.history.lock() {
+        q.clear();
+        save_history(&history_path(), &q)
+    } else {
+        return json_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "server_error",
+            "history lock",
+        );
+    };
+    match res {
+        Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Err(e) => json_err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "io_error",
+            format!("history clear failed: {e}"),
+        ),
+    }
 }
 
 async fn api_unload_handler(State(state): State<Arc<AppState>>) -> Response {
@@ -2215,8 +2630,13 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/budget", get(api_budget_handler))
         .route("/api/models", get(api_models_handler))
         .route("/api/config", get(api_config_handler))
+        .route("/api/save", post(api_save_handler))
         .route("/api/load", post(api_load_handler))
         .route("/api/unload", post(api_unload_handler))
+        .route("/api/presets", get(api_presets_handler).post(api_presets_save_handler))
+        .route("/api/presets/delete", post(api_presets_delete_handler))
+        .route("/api/history", get(api_history_handler))
+        .route("/api/history/clear", post(api_history_clear_handler))
         .route("/api/logs", get(api_logs_handler))
         .route("/api/metrics", get(metrics_handler))
         .route("/api/cancel", post(cancel_handler))
@@ -2292,6 +2712,8 @@ pub fn run_server(
         job_tx,
         cfg: Mutex::new(rcfg),
         logs,
+        presets: Mutex::new(load_custom_presets(&presets_path())),
+        history: Mutex::new(load_history(&history_path())),
         telemetry: Arc::clone(&telemetry),
         use_graph,
     });
@@ -2423,7 +2845,55 @@ pub fn run_server(
                             &req_id,
                             &model_name,
                         ) {
-                            Ok((_, _, _, c_len, finish, pre_tps, dec_tps, _)) => {
+                            Ok((_, _, _, c_len, finish, pre_tps, dec_tps, cached_tokens)) => {
+                                let mode_lbl = if direct {
+                                    "off".to_string()
+                                } else {
+                                    format!("{effort:?}").to_ascii_lowercase()
+                                };
+                                push_history(
+                                    &state_worker.history,
+                                    HistoryEntry {
+                                        ts: unix_ts(),
+                                        req_id: req_id.clone(),
+                                        model_name: model_name.clone(),
+                                        max_ctx: model.max_ctx,
+                                        thinking_mode: mode_lbl,
+                                        prompt_tok: p_len,
+                                        gen_tok: c_len,
+                                        cached_tokens,
+                                        prefill_tok_s: pre_tps,
+                                        decode_tok_s: dec_tps,
+                                        hot_hit_pct: telemetry
+                                            .has_hit
+                                            .load(Ordering::Relaxed)
+                                            .then(|| {
+                                                f64::from_bits(
+                                                    telemetry
+                                                        .hot_hit_pct_bits
+                                                        .load(Ordering::Relaxed),
+                                                )
+                                            }),
+                                        cpu_zero_skip_pct: telemetry
+                                            .has_zero_skip
+                                            .load(Ordering::Relaxed)
+                                            .then(|| {
+                                                f64::from_bits(
+                                                    telemetry
+                                                        .cpu_zero_skip_pct_bits
+                                                        .load(Ordering::Relaxed),
+                                                )
+                                            }),
+                                        faults: telemetry
+                                            .has_faults
+                                            .load(Ordering::Relaxed)
+                                            .then(|| {
+                                                telemetry.last_faults.load(Ordering::Relaxed)
+                                            }),
+                                        finish_reason: finish.into(),
+                                        stream: true,
+                                    },
+                                );
                                 push_log(
                                     &state_worker.logs,
                                     LogEntry {
@@ -2487,6 +2957,54 @@ pub fn run_server(
                                 dec_tps,
                                 cached_tokens,
                             )) => {
+                                let mode_lbl = if direct {
+                                    "off".to_string()
+                                } else {
+                                    format!("{effort:?}").to_ascii_lowercase()
+                                };
+                                push_history(
+                                    &state_worker.history,
+                                    HistoryEntry {
+                                        ts: unix_ts(),
+                                        req_id: req_id.clone(),
+                                        model_name: model_name.clone(),
+                                        max_ctx: model.max_ctx,
+                                        thinking_mode: mode_lbl,
+                                        prompt_tok: p_len,
+                                        gen_tok: c_len,
+                                        cached_tokens,
+                                        prefill_tok_s: pre_tps,
+                                        decode_tok_s: dec_tps,
+                                        hot_hit_pct: telemetry
+                                            .has_hit
+                                            .load(Ordering::Relaxed)
+                                            .then(|| {
+                                                f64::from_bits(
+                                                    telemetry
+                                                        .hot_hit_pct_bits
+                                                        .load(Ordering::Relaxed),
+                                                )
+                                            }),
+                                        cpu_zero_skip_pct: telemetry
+                                            .has_zero_skip
+                                            .load(Ordering::Relaxed)
+                                            .then(|| {
+                                                f64::from_bits(
+                                                    telemetry
+                                                        .cpu_zero_skip_pct_bits
+                                                        .load(Ordering::Relaxed),
+                                                )
+                                            }),
+                                        faults: telemetry
+                                            .has_faults
+                                            .load(Ordering::Relaxed)
+                                            .then(|| {
+                                                telemetry.last_faults.load(Ordering::Relaxed)
+                                            }),
+                                        finish_reason: finish.into(),
+                                        stream: false,
+                                    },
+                                );
                                 push_log(
                                     &state_worker.logs,
                                     LogEntry {
@@ -3037,5 +3555,55 @@ mod tests {
         let loaded = load_saved_settings(&path).expect("load settings");
         let _ = std::fs::remove_file(&path);
         assert_eq!(loaded, SavedSettings::from_runtime(&cfg));
+    }
+
+    #[test]
+    fn presets_and_history_roundtrip() {
+        let p_path = std::env::temp_dir().join(format!(
+            "nemochonk_presets_test_{}.json",
+            std::process::id()
+        ));
+        let h_path = std::env::temp_dir().join(format!(
+            "nemochonk_history_test_{}.json",
+            std::process::id()
+        ));
+        let presets = vec![PresetEntry {
+            name: "My Polish Coding".into(),
+            builtin: false,
+            max_ctx: Some(262_144),
+            thinking_mode: "high".into(),
+            block_tools: false,
+            temp: 0.15,
+            top_p: 0.92,
+            repeat_penalty: 1.04,
+            max_tokens: None,
+        }];
+        save_custom_presets(&p_path, &presets).expect("save presets");
+        let loaded_p = load_custom_presets(&p_path);
+        let _ = std::fs::remove_file(&p_path);
+        assert_eq!(loaded_p, presets);
+
+        let mut hist = VecDeque::new();
+        hist.push_back(HistoryEntry {
+            ts: 123,
+            req_id: "chatcmpl-1".into(),
+            model_name: "nemochonk".into(),
+            max_ctx: 131_072,
+            thinking_mode: "high".into(),
+            prompt_tok: 40,
+            gen_tok: 20,
+            cached_tokens: 0,
+            prefill_tok_s: Some(120.5),
+            decode_tok_s: Some(58.3),
+            hot_hit_pct: Some(81.2),
+            cpu_zero_skip_pct: Some(79.4),
+            faults: Some(0),
+            finish_reason: "stop".into(),
+            stream: true,
+        });
+        save_history(&h_path, &hist).expect("save history");
+        let loaded_h = load_history(&h_path);
+        let _ = std::fs::remove_file(&h_path);
+        assert_eq!(loaded_h, hist);
     }
 }

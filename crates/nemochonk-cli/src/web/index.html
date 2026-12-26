@@ -552,8 +552,19 @@
 
   .action-row {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr;
+    grid-template-columns: 1.55fr 0.85fr 0.85fr 0.85fr;
     gap: 6px;
+  }
+  .preset-save-row {
+    display: none;
+    gap: 6px;
+    align-items: center;
+  }
+  .preset-save-row.open { display: flex; }
+  .hist-actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
   }
   .action-row .btn { height: 38px; font-size: 11px; }
 
@@ -958,6 +969,23 @@
         <div class="error-banner mono" id="errorBanner"></div>
 
         <div class="field">
+          <div class="bar-head">
+            <label class="micro" for="presetSelect">Presets <span class="help-q" tabindex="0" data-tip="Quick profiles for thinking mode and sampling. Save your own custom presets (including max_ctx) to models/serve_presets.json.">?</span></label>
+          </div>
+          <div class="field-row">
+            <select id="presetSelect" class="select mono grow"></select>
+            <button type="button" class="btn" id="btnApplyPreset">Apply</button>
+            <button type="button" class="btn" id="btnNewPreset">Save As</button>
+            <button type="button" class="btn btn-danger" id="btnDelPreset" disabled>Del</button>
+          </div>
+          <div class="preset-save-row" id="presetSaveRow">
+            <input type="text" id="inpPresetName" class="input mono grow" maxlength="64" placeholder="Preset name (e.g. Polish Coding 256K)">
+            <button type="button" class="btn btn-accent" id="btnConfirmPreset">Save</button>
+            <button type="button" class="btn" id="btnCancelPreset">Cancel</button>
+          </div>
+        </div>
+
+        <div class="field">
           <label class="micro" for="modelSelect">Model Container (.nchonk) <span class="help-q" tabindex="0" data-tip="Packed weight file. Hot experts live on GPU VRAM (MXFP4) and cold experts live in system RAM (FWHT-64 2-bit).">?</span></label>
           <div class="field-row">
             <select id="modelSelect" class="select mono grow"></select>
@@ -1064,6 +1092,7 @@
 
         <div class="action-row">
           <button type="button" class="btn btn-accent" id="btnLoad">LOAD / APPLY</button>
+          <button type="button" class="btn" id="btnSave" title="Save current settings to models/serve_settings.json without reloading the model">SAVE</button>
           <button type="button" class="btn btn-danger" id="btnUnload">UNLOAD</button>
           <button type="button" class="btn" id="btnCancel">CANCEL</button>
         </div>
@@ -1183,6 +1212,39 @@
         </div>
       </div>
 
+      <details class="drawer" id="historyDrawer">
+        <summary>Result History (<span id="histCount">0</span>)</summary>
+        <div style="border-top:1px solid var(--line);padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="micro">Persisted to models/serve_history.json (metrics only)</span>
+            <div class="hist-actions">
+              <button type="button" class="btn" id="btnExportHist" style="height:24px;padding:0 8px;font-size:10px;">Export CSV</button>
+              <button type="button" class="btn btn-danger" id="btnClearHist" style="height:24px;padding:0 8px;font-size:10px;">Clear</button>
+            </div>
+          </div>
+          <div class="logs-wrap" style="max-height:220px;">
+            <table class="logs mono">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Req</th>
+                  <th>Mode</th>
+                  <th>P/G</th>
+                  <th>Pre</th>
+                  <th>Dec</th>
+                  <th>Hit%</th>
+                  <th>Faults</th>
+                  <th>Stat</th>
+                </tr>
+              </thead>
+              <tbody id="histBody">
+                <tr><td colspan="9" style="color:#7C7C82;">No runs recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
       <details class="drawer" id="consoleDrawer" open>
         <summary>CMD / Safe Engine Console</summary>
         <div class="console-box" style="border:none;border-top:1px solid var(--line);border-radius:0;">
@@ -1234,6 +1296,8 @@
     system: null,
     budget: null,
     models: [],
+    presets: [],
+    history: [],
     dirty: false,
     thinkingMode: "off",
     snippetTab: "opencode",
@@ -1549,6 +1613,204 @@
     body.replaceChildren(...rows);
   }
 
+  function renderPresets() {
+    const sel = $("presetSelect");
+    if (!sel) return;
+    const prev = sel.value;
+    sel.replaceChildren();
+    for (const p of state.presets) {
+      const opt = document.createElement("option");
+      opt.value = p.name;
+      opt.textContent = p.builtin ? `${p.name} (built-in)` : p.name;
+      sel.appendChild(opt);
+    }
+    if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+      sel.value = prev;
+    }
+    updatePresetDelBtn();
+  }
+  function updatePresetDelBtn() {
+    const cur = state.presets.find((p) => p.name === $("presetSelect").value);
+    $("btnDelPreset").disabled = !cur || cur.builtin;
+  }
+  function renderHistory(items) {
+    state.history = Array.isArray(items) ? items : [];
+    $("histCount").textContent = String(state.history.length);
+    const body = $("histBody");
+    if (!state.history.length) {
+      body.replaceChildren();
+      const empty = body.insertRow().insertCell();
+      empty.colSpan = 9;
+      empty.style.color = "#7C7C82";
+      empty.textContent = "No runs recorded yet.";
+      return;
+    }
+    const rows = state.history.slice().reverse().slice(0, 100).map((e) => {
+      const tr = document.createElement("tr");
+      const cells = [
+        fmtTime(e.ts),
+        e.req_id || "--",
+        e.thinking_mode || "--",
+        `${e.prompt_tok ?? 0}/${e.gen_tok ?? 0}`,
+        fmtNum(e.prefill_tok_s, 1),
+        fmtNum(e.decode_tok_s, 1),
+        e.hot_hit_pct === null || e.hot_hit_pct === undefined ? "--" : `${fmtNum(e.hot_hit_pct, 1)}%`,
+        e.faults === null || e.faults === undefined ? "--" : fmtInt(e.faults),
+        e.finish_reason || "--"
+      ];
+      for (const text of cells) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        tr.appendChild(td);
+      }
+      return tr;
+    });
+    body.replaceChildren(...rows);
+  }
+  async function fetchPresets() {
+    try {
+      const data = await fetchJson("/api/presets");
+      state.presets = data.presets || [];
+      renderPresets();
+    } catch (_) {}
+  }
+  async function fetchHistory() {
+    try {
+      const data = await fetchJson("/api/history");
+      renderHistory(data.history || []);
+    } catch (_) {}
+  }
+  function deckPayload() {
+    const maxCtx = CTX_PRESETS[Number($("ctxSlider").value)] || CTX_PRESETS[0];
+    const overrideOn = $("chkOverrideMaxTok").checked;
+    const maxTokensVal = overrideOn ? Number($("inpMaxTokens").value) : null;
+    if (overrideOn && (!Number.isInteger(maxTokensVal) || maxTokensVal < 1 || maxTokensVal > 1048576)) {
+      toast("Invalid Max Tokens Override");
+      return null;
+    }
+    return {
+      model_path: selectedModelPath(),
+      max_ctx: maxCtx,
+      thinking_mode: state.thinkingMode,
+      block_tools: $("chkBlockTools").checked,
+      temp: Number($("inpTemp").value),
+      top_p: Number($("inpTopP").value),
+      repeat_penalty: Number($("inpRep").value),
+      max_tokens: maxTokensVal
+    };
+  }
+  async function saveOnly() {
+    const body = deckPayload();
+    if (!body) return;
+    $("btnSave").disabled = true;
+    try {
+      const cfg = await fetchJson("/api/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const needsReload = cfg.max_ctx !== body.max_ctx || cfg.model_path !== body.model_path;
+      setDirty(needsReload, needsReload ? "SAVED (RELOAD FOR CTX)" : "SAVED");
+      toast("Settings saved to models/serve_settings.json");
+      logConsole(`Saved defaults (ctx=${body.max_ctx}, thinking=${body.thinking_mode}, temp=${body.temp})`, "c-ok");
+      await refreshAll();
+    } catch (e) {
+      toast(`Save error: ${e.message}`);
+      logConsole(`Save error: ${e.message}`, "c-err");
+    } finally {
+      $("btnSave").disabled = false;
+    }
+  }
+  function applySelectedPreset() {
+    const p = state.presets.find((x) => x.name === $("presetSelect").value);
+    if (!p) return;
+    if (p.max_ctx) updateCtxUI(ctxToIdx(p.max_ctx));
+    updateThinkingUI(p.thinking_mode || "high");
+    $("inpTemp").value = String(p.temp);
+    $("inpTopP").value = String(p.top_p);
+    $("inpRep").value = String(p.repeat_penalty);
+    $("chkBlockTools").checked = Boolean(p.block_tools);
+    const hasOv = p.max_tokens !== null && p.max_tokens !== undefined;
+    $("chkOverrideMaxTok").checked = hasOv;
+    $("inpMaxTokens").value = hasOv ? String(p.max_tokens) : "";
+    updateMaxTokIndicator();
+    setDirty(true);
+    fetchBudget();
+    toast(`Preset applied: ${p.name}`);
+  }
+  async function confirmSavePreset() {
+    const name = $("inpPresetName").value.trim();
+    if (!name) { toast("Enter a preset name"); return; }
+    const body = deckPayload();
+    if (!body) return;
+    try {
+      const data = await fetchJson("/api/presets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          max_ctx: body.max_ctx,
+          thinking_mode: body.thinking_mode,
+          block_tools: body.block_tools,
+          temp: body.temp,
+          top_p: body.top_p,
+          repeat_penalty: body.repeat_penalty,
+          max_tokens: body.max_tokens
+        })
+      });
+      state.presets = data.presets || [];
+      renderPresets();
+      $("presetSelect").value = name;
+      updatePresetDelBtn();
+      $("inpPresetName").value = "";
+      $("presetSaveRow").classList.remove("open");
+      toast(`Preset saved: ${name}`);
+    } catch (e) {
+      toast(`Preset error: ${e.message}`);
+    }
+  }
+  async function deleteSelectedPreset() {
+    const name = $("presetSelect").value;
+    if (!name) return;
+    try {
+      const data = await fetchJson("/api/presets/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name })
+      });
+      state.presets = data.presets || [];
+      renderPresets();
+      toast(`Preset deleted: ${name}`);
+    } catch (e) {
+      toast(`Delete error: ${e.message}`);
+    }
+  }
+  function exportHistoryCsv() {
+    if (!state.history.length) { toast("History is empty"); return; }
+    const cols = ["ts", "req_id", "model_name", "max_ctx", "thinking_mode", "prompt_tok", "gen_tok", "cached_tokens", "prefill_tok_s", "decode_tok_s", "hot_hit_pct", "cpu_zero_skip_pct", "faults", "finish_reason", "stream"];
+    const esc = (v) => v === null || v === undefined ? "" : String(v).replaceAll('"', '""');
+    const lines = [cols.join(",")];
+    for (const row of state.history) {
+      lines.push(cols.map((k) => `"${esc(row[k])}"`).join(","));
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "nemochonk_history.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast("CSV exported");
+  }
+  async function clearHistory() {
+    try {
+      await fetchJson("/api/history/clear", { method: "POST" });
+      renderHistory([]);
+      toast("History cleared");
+    } catch (e) {
+      toast(`Clear failed: ${e.message}`);
+    }
+  }
+
   function renderSnippet() {
     const base = activeBaseUrl();
     const model = (state.config && state.config.model_name) || "nemochonk";
@@ -1641,12 +1903,14 @@
     try {
       const cfg = await fetchJson("/api/config");
       renderConfig(cfg);
-      const [metricsRes, logsRes] = await Promise.allSettled([
+      const [metricsRes, logsRes, histRes] = await Promise.allSettled([
         fetchJson("/api/metrics"),
-        fetchJson("/api/logs")
+        fetchJson("/api/logs"),
+        fetchJson("/api/history")
       ]);
       if (metricsRes.status === "fulfilled") renderMetrics(metricsRes.value);
       if (logsRes.status === "fulfilled") renderLogs(logsRes.value.logs || []);
+      if (histRes.status === "fulfilled") renderHistory(histRes.value.history || []);
     } catch (_) {
       setLedState("disconnected");
       $("errorBanner").textContent = "Cannot reach /api/config on local server.";
@@ -1851,8 +2115,20 @@
 
     $("btnPing").addEventListener("click", doPing);
     $("btnLoad").addEventListener("click", applyLoad);
+    $("btnSave").addEventListener("click", saveOnly);
     $("btnUnload").addEventListener("click", doUnload);
     $("btnCancel").addEventListener("click", doCancel);
+    $("presetSelect").addEventListener("change", updatePresetDelBtn);
+    $("btnApplyPreset").addEventListener("click", applySelectedPreset);
+    $("btnNewPreset").addEventListener("click", () => {
+      $("presetSaveRow").classList.toggle("open");
+      if ($("presetSaveRow").classList.contains("open")) $("inpPresetName").focus();
+    });
+    $("btnCancelPreset").addEventListener("click", () => $("presetSaveRow").classList.remove("open"));
+    $("btnConfirmPreset").addEventListener("click", confirmSavePreset);
+    $("btnDelPreset").addEventListener("click", deleteSelectedPreset);
+    $("btnExportHist").addEventListener("click", exportHistoryCsv);
+    $("btnClearHist").addEventListener("click", clearHistory);
     $("btnRefreshModels").addEventListener("click", async () => {
       await fetchModels();
       await fetchBudget();
@@ -1907,7 +2183,7 @@
 
   async function boot() {
     wire();
-    await Promise.all([fetchSystem(), fetchModels()]);
+    await Promise.all([fetchSystem(), fetchModels(), fetchPresets(), fetchHistory()]);
     await refreshAll();
     await fetchBudget();
     syncPollingRate(Boolean(state.config && state.config.state === "loading"));
