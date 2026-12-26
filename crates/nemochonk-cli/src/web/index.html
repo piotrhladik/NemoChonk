@@ -818,7 +818,57 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .seg, .btn, .pad, .help-q::after { transition: none; }
-    .led-dot.loading, .led-dot.busy { animation: none; }
+    .led-dot.loading, .led-dot.busy, .load-sweep { animation: none; }
+    .load-sweep { left: 0; width: 100%; opacity: 0.65; }
+  }
+  .load-strip {
+    display: none;
+    background: var(--oled);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 10px 12px;
+    color: var(--oled-ink);
+    flex-direction: column;
+    gap: 7px;
+  }
+  .load-strip.active { display: flex; }
+  .load-strip-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .load-track {
+    position: relative;
+    height: 10px;
+    background: #1B1B1F;
+    overflow: hidden;
+    border-radius: 2px;
+    mask-image: repeating-linear-gradient(to right,#000 0 calc(4% - 2px),transparent calc(4% - 2px) 4%);
+  }
+  .load-sweep {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 34%;
+    background: linear-gradient(90deg, rgba(255,77,0,0.22), #FF4D00, rgba(255,77,0,0.22));
+    animation: loadSweep 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  }
+  @keyframes loadSweep {
+    0% { left: -34%; }
+    100% { left: 100%; }
+  }
+  .load-strip-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10px;
+    color: #A4A4AB;
+    flex-wrap: wrap;
   }
   /* Instrument panel: each scale follows the highest recorded rate in this session. */
   .shell { max-width: 1720px; gap: 14px; }
@@ -1000,6 +1050,18 @@
           </div>
         </div>
 
+        <div class="load-strip mono" id="loadStrip" role="status" aria-live="polite">
+          <div class="load-strip-head">
+            <span><span class="led-dot loading" style="display:inline-block;margin-right:6px;vertical-align:middle;"></span>Loading Model Into VRAM &amp; RAM</span>
+            <span id="loadElapsed">00:00s</span>
+          </div>
+          <div class="load-track" aria-hidden="true"><div class="load-sweep"></div></div>
+          <div class="load-strip-meta">
+            <span id="loadMemText">VRAM -- | COLD RAM --</span>
+            <span>Settings auto-save on finish</span>
+          </div>
+        </div>
+
         <div class="action-row">
           <button type="button" class="btn btn-accent" id="btnLoad">LOAD / APPLY</button>
           <button type="button" class="btn btn-danger" id="btnUnload">UNLOAD</button>
@@ -1176,7 +1238,11 @@
     thinkingMode: "off",
     snippetTab: "opencode",
     theme: localStorage.getItem("nce_theme") === "light" ? "light" : "dark",
-    pollTimer: null
+    pollTimer: null,
+    pollMs: 2000,
+    loadStartMs: null,
+    loadTickTimer: null,
+    lastMetrics: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1243,10 +1309,54 @@
     localStorage.setItem("nce_theme", state.theme);
     $("btnTheme").textContent = state.theme === "dark" ? "Light" : "Dark";
   }
-  function setDirty(flag) {
+  function fmtElapsed(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}s`;
+  }
+  function updateLoadMemText() {
+    const m = state.lastMetrics;
+    const v = m && m.vram_bytes !== null && m.vram_bytes !== undefined ? fmtGiB(m.vram_bytes) : "--";
+    const r = m && m.ram_cold_bytes !== null && m.ram_cold_bytes !== undefined ? fmtGiB(m.ram_cold_bytes) : "--";
+    $("loadMemText").textContent = `VRAM ${v} | COLD RAM ${r}`;
+  }
+  function syncPollingRate(isLoading) {
+    const want = isLoading ? 500 : 2000;
+    if (state.pollMs === want && state.pollTimer) return;
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollMs = want;
+    state.pollTimer = setInterval(refreshAll, want);
+  }
+  function setLoadingVisual(active) {
+    const strip = $("loadStrip");
+    if (!strip) return;
+    strip.classList.toggle("active", active);
+    $("btnLoad").textContent = active ? "LOADING..." : "LOAD / APPLY";
+    syncPollingRate(active);
+    if (active) {
+      if (state.loadStartMs === null) state.loadStartMs = Date.now();
+      $("loadElapsed").textContent = fmtElapsed(Date.now() - state.loadStartMs);
+      updateLoadMemText();
+      if (!state.loadTickTimer) {
+        state.loadTickTimer = setInterval(() => {
+          if (state.loadStartMs !== null) {
+            $("loadElapsed").textContent = fmtElapsed(Date.now() - state.loadStartMs);
+          }
+        }, 250);
+      }
+    } else {
+      state.loadStartMs = null;
+      if (state.loadTickTimer) {
+        clearInterval(state.loadTickTimer);
+        state.loadTickTimer = null;
+      }
+    }
+  }
+  function setDirty(flag, label) {
     state.dirty = flag;
-    $("deckDirty").textContent = flag ? "UNAPPLIED" : "SYNCED";
-    $("deckDirty").style.color = flag ? "var(--accent)" : "";
+    $("deckDirty").textContent = label || (flag ? "UNAPPLIED" : "SYNCED");
+    $("deckDirty").style.color = flag ? "var(--accent)" : (label === "SAVED" ? "var(--led-ready)" : "");
   }
   function setLedState(rawState) {
     const s = String(rawState || "disconnected").toLowerCase();
@@ -1349,6 +1459,7 @@
 
     const busyOrLoading = cfg.state === "busy" || cfg.state === "loading";
     const isOom = state.budget && state.budget.fit_status === "oom";
+    setLoadingVisual(cfg.state === "loading");
     $("btnLoad").disabled = busyOrLoading || isOom;
     $("btnUnload").disabled = busyOrLoading || cfg.state === "idle";
     $("btnCancel").disabled = cfg.state !== "busy";
@@ -1373,6 +1484,8 @@
 
   function renderMetrics(m) {
     if (!m) return;
+    state.lastMetrics = m;
+    if (state.loadStartMs !== null) updateLoadMemText();
     for (const [id,value] of [["decodeScale",m.decode_tok_s],["prefillScale",m.prefill_tok_s]]) {
       const meter=$(id);
       const peak=Math.max(Number(meter.dataset.peak)||0, Number(value)||0);
@@ -1563,20 +1676,23 @@
     };
     $("btnLoad").disabled = true;
     setLedState("loading");
+    setLoadingVisual(true);
     try {
       const cfg = await fetchJson("/api/load", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
-      setDirty(false);
+      setLoadingVisual(false);
+      setDirty(false, "SAVED");
       renderConfig(cfg);
       await fetchSystem();
       await fetchBudget();
       await refreshAll();
-      toast("Configuration applied");
-      logConsole(`Loaded ${cfg.model_name} (max_ctx=${cfg.max_ctx})`, "c-ok");
+      toast("Settings applied & saved");
+      logConsole(`Loaded ${cfg.model_name} (max_ctx=${cfg.max_ctx}, saved)`, "c-ok");
     } catch (e) {
+      setLoadingVisual(false);
       toast(`Load error: ${e.message}`);
       logConsole(`Load error: ${e.message}`, "c-err");
       await refreshAll();
@@ -1794,7 +1910,7 @@
     await Promise.all([fetchSystem(), fetchModels()]);
     await refreshAll();
     await fetchBudget();
-    state.pollTimer = setInterval(refreshAll, 2000);
+    syncPollingRate(Boolean(state.config && state.config.state === "loading"));
   }
   boot();
 })();

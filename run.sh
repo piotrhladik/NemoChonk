@@ -7,7 +7,7 @@ cd "$ROOT"
 MODEL="models/nemochonk-nano-95b-fwht64.nchonk"
 TOKENIZER=""
 PORT=8080
-MAX_CTX=131072
+MAX_CTX=""
 NO_OPEN=0
 
 while [[ $# -gt 0 ]]; do
@@ -32,12 +32,25 @@ if [[ -n "$TOKENIZER" ]]; then
   TOK_ARGS=(--tokenizer "$TOKENIZER")
 fi
 
+CTX_ARGS=()
+if [[ -n "$MAX_CTX" ]]; then
+  CTX_ARGS=(--max-ctx "$MAX_CTX")
+fi
+
 URL="http://127.0.0.1:${PORT}/"
 if [[ "$NO_OPEN" -eq 0 ]]; then
   (
     for _ in $(seq 1 90); do
       if curl -sf "${URL}health" >/dev/null 2>&1; then
-        if command -v xdg-open >/dev/null 2>&1; then
+        OPENED=0
+        for bin in microsoft-edge google-chrome chromium chromium-browser; do
+          if command -v "$bin" >/dev/null 2>&1; then
+            "$bin" --app="$URL" --window-size=1440,920 >/dev/null 2>&1 &
+            OPENED=1
+            break
+          fi
+        done
+        if [[ "$OPENED" -eq 0 ]] && command -v xdg-open >/dev/null 2>&1; then
           xdg-open "$URL" >/dev/null 2>&1 || true
         fi
         break
@@ -48,4 +61,4 @@ if [[ "$NO_OPEN" -eq 0 ]]; then
 fi
 
 echo "Starting NemoChonk server on $URL (OpenAI API: ${URL}v1)"
-exec "$BIN" serve --model "$MODEL" "${TOK_ARGS[@]}" --host 127.0.0.1 --port "$PORT" --max-ctx "$MAX_CTX" --graph-segments 4
+exec "$BIN" serve --model "$MODEL" "${TOK_ARGS[@]}" "${CTX_ARGS[@]}" --host 127.0.0.1 --port "$PORT" --graph-segments 4

@@ -39,6 +39,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
 const INDEX_HTML: &str = include_str!("web/index.html");
+const DEFAULT_SETTINGS_PATH: &str = "models/serve_settings.json";
 const MAX_LOGS: usize = 100;
 const CTX_PRESETS: [usize; 9] = [
     4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576,
@@ -86,6 +87,55 @@ pub struct RuntimeConfig {
     pub last_error: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SavedSettings {
+    pub model_path: Option<String>,
+    pub max_ctx: Option<usize>,
+    pub thinking_mode: Option<String>,
+    pub block_tools: Option<bool>,
+    pub temp: Option<f32>,
+    pub top_p: Option<f32>,
+    pub repeat_penalty: Option<f32>,
+    pub max_tokens: Option<usize>,
+}
+
+impl SavedSettings {
+    pub fn from_runtime(cfg: &RuntimeConfig) -> Self {
+        Self {
+            model_path: Some(cfg.model_path.clone()),
+            max_ctx: Some(cfg.max_ctx),
+            thinking_mode: Some(cfg.thinking_mode.clone()),
+            block_tools: Some(cfg.block_tools),
+            temp: Some(cfg.temp),
+            top_p: Some(cfg.top_p),
+            repeat_penalty: Some(cfg.repeat_penalty),
+            max_tokens: cfg.max_tokens,
+        }
+    }
+}
+
+pub fn settings_path() -> PathBuf {
+    PathBuf::from(DEFAULT_SETTINGS_PATH)
+}
+
+pub fn load_saved_settings(path: &Path) -> Option<SavedSettings> {
+    let raw = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub fn save_settings(path: &Path, cfg: &RuntimeConfig) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let json = serde_json::to_string_pretty(&SavedSettings::from_runtime(cfg))
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json)?;
+    std::fs::rename(&tmp, path)
+}
+
 #[derive(Clone)]
 pub struct ServeConfig {
     pub host: String,
@@ -95,6 +145,10 @@ pub struct ServeConfig {
     pub graph_segments: usize,
     pub block_tools: bool,
     pub thinking_mode: String,
+    pub temp: f32,
+    pub top_p: f32,
+    pub repeat_penalty: f32,
+    pub max_tokens: Option<usize>,
     pub use_graph: bool,
 }
 
@@ -1312,6 +1366,20 @@ async fn api_load_handler(
     };
 
     if !need_reload {
+        let save_res = state
+            .cfg
+            .lock()
+            .ok()
+            .map(|c| save_settings(&settings_path(), &c));
+        let msg = match save_res {
+            Some(Ok(())) => {
+                "Default server parameters updated & saved (no reload needed)".to_string()
+            }
+            Some(Err(e)) => {
+                format!("Default server parameters updated; save failed: {e}")
+            }
+            None => "Default server parameters updated (no reload needed)".to_string(),
+        };
         push_log(
             &state.logs,
             LogEntry {
@@ -1323,7 +1391,7 @@ async fn api_load_handler(
                 prefill_tok_s: None,
                 decode_tok_s: None,
                 status: "200".into(),
-                message: "Default server parameters updated (no reload needed)".into(),
+                message: msg,
             },
         );
         return api_config_handler(State(state)).await;
@@ -1347,13 +1415,21 @@ async fn api_load_handler(
     }
     match orx.await {
         Ok(Ok(name)) => {
-            if let Ok(mut c) = state.cfg.lock() {
+            let save_res = if let Ok(mut c) = state.cfg.lock() {
                 c.model_path = target_path.clone();
                 c.model_name = name.clone();
                 c.max_ctx = target_ctx;
                 c.state = "ready".into();
                 c.last_error = None;
-            }
+                Some(save_settings(&settings_path(), &c))
+            } else {
+                None
+            };
+            let msg = match save_res {
+                Some(Ok(())) => format!("Loaded {name} (max_ctx={target_ctx}, saved)"),
+                Some(Err(e)) => format!("Loaded {name} (max_ctx={target_ctx}; save failed: {e})"),
+                None => format!("Loaded {name} (max_ctx={target_ctx})"),
+            };
             push_log(
                 &state.logs,
                 LogEntry {
@@ -1365,7 +1441,7 @@ async fn api_load_handler(
                     prefill_tok_s: None,
                     decode_tok_s: None,
                     status: "200".into(),
-                    message: format!("Loaded {name} (max_ctx={target_ctx})"),
+                    message: msg,
                 },
             );
             api_config_handler(State(state)).await
@@ -2187,10 +2263,10 @@ pub fn run_server(
         max_ctx,
         thinking_mode: cfg.thinking_mode.clone(),
         block_tools: cfg.block_tools,
-        temp: 0.2,
-        top_p: 0.95,
-        repeat_penalty: 1.05,
-        max_tokens: None, // AUTO (EOS)
+        temp: cfg.temp,
+        top_p: cfg.top_p,
+        repeat_penalty: cfg.repeat_penalty,
+        max_tokens: cfg.max_tokens,
         host: cfg.host.clone(),
         port: cfg.port,
         state: "ready".into(),
@@ -2934,5 +3010,32 @@ mod tests {
         assert_eq!(cleared.max_tokens, Some(None));
         let set_val: LoadRequest = serde_json::from_str(r#"{"max_tokens":512}"#).expect("value");
         assert_eq!(set_val.max_tokens, Some(Some(512)));
+    }
+
+    #[test]
+    fn saved_settings_roundtrip() {
+        let path = std::env::temp_dir().join(format!(
+            "nemochonk_serve_settings_test_{}.json",
+            std::process::id()
+        ));
+        let cfg = RuntimeConfig {
+            model_path: "models/nemochonk-nano-95b-fwht64.nchonk".into(),
+            model_name: "nemochonk-nano-95b-fwht64".into(),
+            max_ctx: 262_144,
+            thinking_mode: "max".into(),
+            block_tools: true,
+            temp: 0.4,
+            top_p: 0.9,
+            repeat_penalty: 1.08,
+            max_tokens: Some(4096),
+            host: "127.0.0.1".into(),
+            port: 8080,
+            state: "ready".into(),
+            last_error: None,
+        };
+        save_settings(&path, &cfg).expect("save settings");
+        let loaded = load_saved_settings(&path).expect("load settings");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(loaded, SavedSettings::from_runtime(&cfg));
     }
 }

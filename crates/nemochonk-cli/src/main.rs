@@ -246,8 +246,25 @@ For the hardware setup and diagnostic flags see README.md and docs/."
     if args.iter().any(|a| a == "--inspect") {
         return inspect::run(Path::new(&model_path), &args);
     }
+    let serve_mode =
+        matches!(args[1].as_str(), "serve" | "--serve") || args.iter().any(|a| a == "--serve");
+    let saved_serve = if serve_mode {
+        serve::load_saved_settings(&serve::settings_path())
+    } else {
+        None
+    };
+    let explicit_model = args.iter().any(|a| a == "--model");
+    let model_path = if !explicit_model {
+        saved_serve
+            .as_ref()
+            .and_then(|s| s.model_path.as_deref())
+            .filter(|p| Path::new(p).is_file())
+            .map(ToOwned::to_owned)
+            .unwrap_or(model_path)
+    } else {
+        model_path
+    };
     let tok_path = resolve_tokenizer_path(&model_path, get_arg(&args, "--tokenizer"));
-    let serve_mode = matches!(args[1].as_str(), "serve" | "--serve") || args.iter().any(|a| a == "--serve");
     let chat_mode = args.iter().any(|a| a == "--chat");
     let chat_smoke = args.iter().any(|a| a == "--chat-smoke");
     let effort = get_arg(&args, "--reasoning-effort")
@@ -267,8 +284,19 @@ For the hardware setup and diagnostic flags see README.md and docs/."
     if direct && args.iter().any(|s| s == "--think") {
         return Err("choose --direct or --think".into());
     }
+    let explicit_max_ctx = args.iter().any(|a| a == "--max-ctx");
     let max_ctx: usize = get_arg(&args, "--max-ctx")
         .and_then(|s| s.parse().ok())
+        .or_else(|| {
+            if serve_mode && !explicit_max_ctx {
+                saved_serve
+                    .as_ref()
+                    .and_then(|s| s.max_ctx)
+                    .filter(|&n| (1024..=1_048_576).contains(&n))
+            } else {
+                None
+            }
+        })
         .unwrap_or(if chat_mode || chat_smoke || serve_mode {
             131072
         } else {
@@ -354,24 +382,71 @@ For the hardware setup and diagnostic flags see README.md and docs/."
             .and_then(|s| s.to_str())
             .unwrap_or("nemochonk-nano-95b")
             .to_string();
-        let thinking_mode = if direct {
-            "off".to_string()
-        } else {
-            match effort {
-                nemochonk_tokenizer::Effort::Low => "low",
-                nemochonk_tokenizer::Effort::High => "high",
-                nemochonk_tokenizer::Effort::Max => "max",
+        let explicit_thinking = direct || args.iter().any(|a| a == "--reasoning-effort");
+        let thinking_mode = if explicit_thinking {
+            if direct {
+                "off".to_string()
+            } else {
+                match effort {
+                    nemochonk_tokenizer::Effort::Low => "low",
+                    nemochonk_tokenizer::Effort::High => "high",
+                    nemochonk_tokenizer::Effort::Max => "max",
+                }
+                .to_string()
             }
-            .to_string()
+        } else {
+            saved_serve
+                .as_ref()
+                .and_then(|s| s.thinking_mode.as_deref())
+                .filter(|tm| serve::thinking_mode_to_tekken(tm).is_ok())
+                .map(|tm| tm.trim().to_ascii_lowercase())
+                .unwrap_or_else(|| "high".to_string())
         };
+        let block_tools = if args.iter().any(|a| a == "--block-tools") {
+            true
+        } else {
+            saved_serve
+                .as_ref()
+                .and_then(|s| s.block_tools)
+                .unwrap_or(false)
+        };
+        let temp = saved_serve
+            .as_ref()
+            .and_then(|s| s.temp)
+            .filter(|t| t.is_finite() && *t >= 0.0)
+            .unwrap_or(0.2);
+        let top_p = saved_serve
+            .as_ref()
+            .and_then(|s| s.top_p)
+            .filter(|p| p.is_finite() && *p > 0.0 && *p <= 1.0)
+            .unwrap_or(0.95);
+        let repeat_penalty = saved_serve
+            .as_ref()
+            .and_then(|s| s.repeat_penalty)
+            .filter(|rp| rp.is_finite() && *rp >= 1.0)
+            .unwrap_or(1.05);
+        let max_tokens = saved_serve
+            .as_ref()
+            .and_then(|s| s.max_tokens)
+            .filter(|&mt| (1..=1_048_576).contains(&mt));
+        if saved_serve.is_some() {
+            println!(
+                "[serve] Loaded saved settings from {} (max_ctx={max_ctx}, thinking={thinking_mode}, temp={temp})",
+                serve::settings_path().display(),
+            );
+        }
         let scfg = serve::ServeConfig {
             host,
             port,
             model_path: model_path.clone(),
             model_name,
             graph_segments,
-            block_tools: args.iter().any(|a| a == "--block-tools"),
+            block_tools,
             thinking_mode,
+            temp,
+            top_p,
+            repeat_penalty,
+            max_tokens,
             use_graph,
         };
         return serve::run_server(model, tok, scfg);

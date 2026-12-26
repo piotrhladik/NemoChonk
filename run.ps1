@@ -2,7 +2,7 @@ param(
     [string]$Model = "models\nemochonk-nano-95b-fwht64.nchonk",
     [string]$Tokenizer = "",
     [int]$Port = 8080,
-    [int]$MaxCtx = 131072,
+    [int]$MaxCtx = 0,
     [switch]$Chat,
     [switch]$NoOpen
 )
@@ -24,19 +24,47 @@ if ($Tokenizer -ne "") {
     $TokArgs = @("--tokenizer", $Tokenizer)
 }
 
+$CtxArgs = @()
+if ($MaxCtx -gt 0) {
+    $CtxArgs = @("--max-ctx", "$MaxCtx")
+}
+
 if ($Chat) {
-    & $Exe --model $Model @TokArgs --chat --max-ctx $MaxCtx --block-tools --graph-segments 4 --turn-metrics
+    $ChatCtx = if ($MaxCtx -gt 0) { $MaxCtx } else { 131072 }
+    & $Exe --model $Model @TokArgs --chat --max-ctx $ChatCtx --block-tools --graph-segments 4 --turn-metrics
 } else {
     $Url = "http://127.0.0.1:$Port/"
     Write-Host "Starting NemoChonk server on $Url (OpenAI API: ${Url}v1)"
     if (-not $NoOpen) {
         Start-Job -ScriptBlock {
             param($u)
+            function Find-AppBrowser {
+                foreach ($cmd in @("msedge.exe", "chrome.exe")) {
+                    $found = Get-Command $cmd -ErrorAction SilentlyContinue
+                    if ($found -and $found.Source) { return $found.Source }
+                }
+                $cands = @(
+                    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+                    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+                    "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+                    "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+                    "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
+                )
+                foreach ($p in $cands) {
+                    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { return $p }
+                }
+                return $null
+            }
             for ($i = 0; $i -lt 90; $i++) {
                 try {
                     $r = Invoke-WebRequest "${u}health" -UseBasicParsing -TimeoutSec 2
                     if ($r.StatusCode -eq 200) {
-                        Start-Process $u
+                        $appBin = Find-AppBrowser
+                        if ($appBin) {
+                            Start-Process -FilePath $appBin -ArgumentList "--app=$u", "--window-size=1440,920"
+                        } else {
+                            Start-Process $u
+                        }
                         break
                     }
                 } catch {}
@@ -44,6 +72,6 @@ if ($Chat) {
             }
         } -ArgumentList $Url | Out-Null
     }
-    & $Exe serve --model $Model @TokArgs --host 127.0.0.1 --port $Port --max-ctx $MaxCtx --graph-segments 4
+    & $Exe serve --model $Model @TokArgs @CtxArgs --host 127.0.0.1 --port $Port --graph-segments 4
 }
 exit $LASTEXITCODE
