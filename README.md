@@ -18,6 +18,28 @@ Run [Mistral's NemoChonk Nano 95B](https://huggingface.co/mistralai/NemoChonk-Na
 
 The default is 131,072 tokens. A synthetic context sweep reached position 262,143 on this GPU. That checks allocation and execution, not recall across 256K. Cold expert compression changes model quality. See [accuracy, throughput and known failures](docs/BENCHMARKS.md).
 
+## Capabilities & comparison
+
+### What NemoChonk Engine can do today
+- **95B-class MoE on a single 20 GiB GPU + 32 GB RAM:** keeps 157 hot `MXFP4` experts/layer on VRAM and 355 cold `FWHT-64` 4-level Lloyd-Max (`2.25 bpw`) experts/layer in host RAM.
+- **Agentic coding & native Tekken v15 tool calling:** works with DeepSeek Harness, OpenCode, Claude Code, Cline, and Roo Code (`tools`, `tool_choice`, `role: "tool"`, multipart `content`, SSE `delta.tool_calls`, `reasoning_content` split away from JSON/text `content`, real SSE `usage`, fail-loud malformed tool validation). Verified on a **31-step DeepSeek Harness run** (`29` consecutive `tool_calls`, `8K -> 27.7K` ctx, `41.7-61.7 tok/s`) producing a working calculator (`7/7` JS tests PASS).
+- **4 thinking modes (`OFF / LOW / HIGH / MAX`):** `OFF` skips `[THINK]` for instant direct replies; `LOW / HIGH / MAX` stream reasoning into `reasoning_content` and keep `content` clean for JSON/auto-review clients.
+- **Long context:** `131,072` default, **`262,144` (`256K`)** verified with flat `17.57 GiB` `DeviceBuf` on RX 7900 XT (`62.23 tok/s @ 2K`, `41.36 tok/s @ 262K`), configurable up to `1,048,576` (`1M`) on `24+ GiB` GPUs. Real-text `45,822`-token needle retrieved verbatim (`140.34 tok/s` prefill, `60.12 tok/s` decode).
+- **Multilingual & code:** English, Polish (live UTF-8 streaming for `ą ć ę ł ń ó ś ź ż`), Python/JS/HTML.
+- **Not included (scope):** text-only (no vision/image encoder yet), single-stream (`B=1`) decode, no speculative MTP on 20 GiB VRAM.
+
+### Comparison (honest, no fabricated baselines)
+
+| Engine / Format | Pack Size | Hardware Fit | Quality (measured here) | Decode Speed (RX 7900 XT) | Status |
+|---|---:|---|---|---|---|
+| **NemoChonk `FWHT64-LM` (default)** | `33.53 GiB` (`36.01 GB`) | **1x 20 GiB GPU + 32 GB RAM** | `PPL 6.48` vs `5.74` (`1.128x`, `85.4%` top-1 agree, `n=192`); `88/100` strict smoke; `31`-step agent PASS | **`41.4-62.2 tok/s`** (`262K->2K`); `41.7-61.7 tok/s` real agent | **Default release** |
+| Upstream `MXFP4` (`NemoChonk-Nano-95B`) | `~59 GiB` (`63.3 GB` raw) | Needs `>64 GiB` VRAM / unified RAM | `PPL 5.74` reference (`n=192`); `--quality-ab` `NLL 2.18` | N/A (does not fit 20 GiB VRAM + 32 GB RAM) | Reference weights |
+| Legacy `v2 Ternary` (`g64`, removed) | `35.34 GiB` | 1x 20 GiB GPU + 32 GB RAM | `--quality-ab` `NLL 3.58` vs `2.82` (`FWHT64`) | Superseded | Removed |
+| Experimental `CPTC v3` (removed) | `31.36 GiB` | 1x 20 GiB GPU + 32 GB RAM | `0/2` calculator gate (planning prose leak) | `136 us` vs `25 us` hot-expert probe | Removed |
+| `llama.cpp` + Unsloth `UD-Q2_K_XL` | `~35.7 GiB` GGUF (`~38.3 GB`) | Community GGUF ecosystem | *Not measured locally* | *Not measured locally (no 95B GGUF on disk)* | External alternative |
+
+*Note on external comparisons:* We do not substitute smaller 30B/35B `llama.cpp` runs or cite unverified community `tok/s` as a head-to-head against 95B. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for raw logs and how to reproduce every local number.
+
 ## Windows 11 setup
 
 Use **PowerShell**. Install [Git for Windows](https://git-scm.com/downloads/win), [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++** and a Windows SDK, [Rustup](https://rustup.rs/) with the default stable x64 MSVC toolchain, and [AMD HIP SDK for Windows](https://www.amd.com/en/developer/resources/rocm-hub/hip-sdk.html) **7.1** with a compatible Radeon driver. Install [Python](https://www.python.org/downloads/windows/) with the Windows launcher for the download step. Reopen PowerShell after installation.
