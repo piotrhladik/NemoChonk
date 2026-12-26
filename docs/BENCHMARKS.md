@@ -115,3 +115,14 @@ Raw untruncated transcripts: [release_sanity_audit.md](benchmarks/release_sanity
 [measured] Run `nemochonk-cli --profile-components --profile-28k --max-ctx 32768 --graph-segments 8`. Fixed synthetic KV, 16 measured tokens. Graph median 14.2398 ms/token, ready CPU replay 12.9501, pre-acknowledged GPU pass 13.1346. Exposed CPU delta 1.2897 ms, ready minus pre-acknowledged -0.1844 ms. This negative difference cannot resolve PCIe or host costs. Process fault deltas 161/0/0 include soft faults. No hard paging time measured.
 
 [measured] Separate synchronized medians in ms per token. Dense/shared 3.3117, GDP 5.4115, hot W1/W2 2.3021/0.5213, MQA 3.7974, CPU 5.0395, routing/up 6.8021, output head 1.0155. Isolated DSA 1.9884 and attention 1.0800 ms. Timings overlap and include instrumentation. Hot sparsity 87.4640%, L05 16 samples, zero differing outputs. This is not a trace of a client conversation. No kernel optimization was selected.
+
+## 9. End-to-End Agentic Test (DeepSeek Harness, 31 Steps)
+
+`[measured]` Executed after commit `099a00b` (removing `CALL_ID_ID` from Tekken v15 prompt history per `mistral-common 1.13.1` and failing loud on malformed native tool calls) using `dsh --profile headless` against live `nemochonk-cli serve` (`--max-ctx 131072 --graph-segments 4`, `FWHT64`) in an empty directory with the prompt `"witaj przeanalizuj pliki projektu i napisz ladny animowany kalkulator w htmlu"`:
+- Exit code `0` (`19m35s` wall-clock), **31 steps** (`chatcmpl-1` .. `chatcmpl-31`), **29 `tool_calls` steps**, zero false `stop` drops.
+- Context grew from `8,069` to `27,671` tokens (`chatcmpl-4`: `g=6,260 @ 54.3 tok/s`; `chatcmpl-5`: `g=12,587 @ 49.7 tok/s`; `chatcmpl-31`: `p=27,671, g=3,718, pre=131.3 tok/s, dec=47.9 tok/s`).
+- Prefill across the run: `103.3-156.7 tok/s` (excluding `chatcmpl-4` outlier `56.4 tok/s`); decode: `41.7-61.7 tok/s`.
+- Output: standalone animated `index.html` (`6,301 B`, `227` lines) with keyboard support, `prefers-reduced-motion`, and division-by-zero handling (`'Błąd'`).
+- Functional verification in Node `vm`: **`7/7 PASS`** (`7+5=12`, `10-3=7`, `6*7=42`, `15/4=3.75`, `8/0=Błąd`, `2.5+1.25=3.75`, `5.2.3+1=6.23`).
+- Caveat: Inside DSH, the model skipped Playwright execution due to an npm `EPERM` error; JavaScript logic was verified afterward in Node.
+- Release workspace tests (`cargo test --release --workspace --exclude bench-harness`): **`35/35 PASS`, `0` warnings**.
