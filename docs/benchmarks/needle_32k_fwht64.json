@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "elapsed_s": 326.77,
+  "needle": "AMBER-FJORD-9184-POLSKA",
+  "needle_offset_chars": 6106,
+  "prompt_chars": 118144,
+  "usage": {
+    "completion_tokens": 12,
+    "prompt_tokens": 45822,
+    "total_tokens": 45834
+  },
+  "response": "AMBER-FJORD-9184-POLSKA",
+  "metrics": {
+    "busy": false,
+    "ctx_used": 45834,
+    "decode_tok_s": 60.11545172503793,
+    "max_ctx": 131072,
+    "model_name": "nemochonk-nano-95b-fwht64",
+    "prefill_tok_s": 140.33879745217035,
+    "process_faults": 16826,
+    "ram_cold_bytes": 17588551680,
+    "requests_served": 108,
+    "uptime_s": 435.2865016,
+    "virtual_lock": "non-admin (1314)",
+    "vram_bytes": 18255444680,
+    "vram_total_bytes": 21458059264
+  }
+}

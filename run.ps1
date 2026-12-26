@@ -1,0 +1,44 @@
+param(
+    [string]$Model = "models\nemochonk-nano-95b-fwht64.nchonk",
+    [string]$Tokenizer = "",
+    [int]$Port = 8080,
+    [int]$MaxCtx = 131072,
+    [switch]$Chat,
+    [switch]$NoOpen
+)
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $Root
+
+$Exe = Join-Path $Root "target\release\nemochonk-cli.exe"
+if (-not (Test-Path $Exe)) {
+    throw "Release binary not found at $Exe. Build with: cargo build --release -p nemochonk-cli"
+}
+
+$TokArgs = @()
+if ($Tokenizer -ne "") {
+    $TokArgs = @("--tokenizer", $Tokenizer)
+}
+
+if ($Chat) {
+    & $Exe --model $Model @TokArgs --chat --max-ctx $MaxCtx --block-tools --graph-segments 4 --turn-metrics
+} else {
+    $Url = "http://127.0.0.1:$Port/"
+    Write-Host "Starting NemoChonk server on $Url (OpenAI API: ${Url}v1)"
+    if (-not $NoOpen) {
+        Start-Job -ScriptBlock {
+            param($u)
+            for ($i = 0; $i -lt 90; $i++) {
+                try {
+                    $r = Invoke-WebRequest "${u}health" -UseBasicParsing -TimeoutSec 2
+                    if ($r.StatusCode -eq 200) {
+                        Start-Process $u
+                        break
+                    }
+                } catch {}
+                Start-Sleep -Seconds 1
+            }
+        } -ArgumentList $Url | Out-Null
+    }
+    & $Exe serve --model $Model @TokArgs --host 127.0.0.1 --port $Port --max-ctx $MaxCtx --graph-segments 4
+}

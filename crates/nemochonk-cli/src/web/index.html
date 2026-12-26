@@ -1,0 +1,1744 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEMOCHONK // ENGINE</title>
+<style>
+  :root, [data-theme="dark"] {
+    --chassis: #161617;
+    --module: #1E1E20;
+    --module-elev: #252528;
+    --line: #2E2E32;
+    --line-strong: #3E3E44;
+    --oled: #09090A;
+    --oled-line: #262629;
+    --oled-ink: #F2F2F0;
+    --oled-dim: #7C7C82;
+    --ink: #F2F2F0;
+    --muted: #93939A;
+    --accent: #FF4D00;
+    --accent-hover: #E04300;
+    --accent-ink: #111111;
+    --led-ready: #22C55E;
+    --led-warn: #F59E0B;
+    --led-err: #EF4444;
+    --led-idle: #71717A;
+    --seg-dense: #F2F2F0;
+    --seg-hot: #FF4D00;
+    --seg-kv: #F59E0B;
+    --seg-scratch: #6366F1;
+    --seg-cold: #FF4D00;
+    --seg-os: #52525B;
+    --seg-track: #141416;
+    --pad-bg: #232326;
+    --pad-hover: #2C2C30;
+    --input-bg: #121214;
+    --badge-ok-bg: rgba(34, 197, 94, 0.14);
+    --badge-warn-bg: rgba(245, 158, 11, 0.16);
+    --badge-err-bg: rgba(239, 68, 68, 0.16);
+    --tip-bg: #111113;
+    --tip-ink: #F2F2F0;
+  }
+  [data-theme="light"] {
+    --chassis: #E9E7E1;
+    --module: #F4F2ED;
+    --module-elev: #ECEAE3;
+    --line: #D1CEC6;
+    --line-strong: #B8B4AA;
+    --oled: #0D0D0F;
+    --oled-line: #2A2A2E;
+    --oled-ink: #F2F2F0;
+    --oled-dim: #8E8E93;
+    --ink: #171719;
+    --muted: #56565B;
+    --accent: #FF4D00;
+    --accent-hover: #E04300;
+    --accent-ink: #111111;
+    --seg-dense: #171719;
+    --seg-hot: #FF4D00;
+    --seg-kv: #D97706;
+    --seg-scratch: #4F46E5;
+    --seg-cold: #FF4D00;
+    --seg-os: #9CA3AF;
+    --seg-track: #DDDAD2;
+    --pad-bg: #E5E2DA;
+    --pad-hover: #DAD6CC;
+    --input-bg: #FFFFFF;
+    --badge-ok-bg: rgba(34, 197, 94, 0.18);
+    --badge-warn-bg: rgba(245, 158, 11, 0.22);
+    --badge-err-bg: rgba(239, 68, 68, 0.18);
+    --tip-bg: #171719;
+    --tip-ink: #F4F2ED;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--chassis);
+    color: var(--ink);
+    font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    overflow-x: hidden;
+  }
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  button, select, input {
+    font: inherit;
+    color: inherit;
+  }
+
+  .shell {
+    width: 100%;
+    max-width: 2400px;
+    min-width: 0;
+    margin: 0 auto;
+    padding: clamp(10px, 1.1vw, 18px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .top-rail {
+    min-height: 48px;
+    background: var(--module);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 6px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand {
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    white-space: nowrap;
+  }
+  .brand span { color: var(--accent); }
+  .led-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    border: 1px solid var(--line-strong);
+    background: var(--oled);
+    color: var(--oled-ink);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+  .led-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--led-idle);
+    flex-shrink: 0;
+  }
+  .led-dot.ready { background: var(--led-ready); }
+  .led-dot.loading, .led-dot.busy {
+    background: var(--led-warn);
+    animation: ledPulse 1.1s ease-in-out infinite;
+  }
+  .led-dot.error, .led-dot.disconnected, .led-dot.oom { background: var(--led-err); }
+  .led-dot.idle { background: var(--led-idle); }
+
+  @keyframes ledPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.28; }
+  }
+
+  .sys-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 11px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .sys-sep { color: var(--line-strong); }
+
+  .rail-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .btn, .pad {
+    transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+  }
+  .btn:active:not(:disabled), .pad:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 3px;
+    border: 1px solid var(--line-strong);
+    background: var(--pad-bg);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--pad-hover); border-color: var(--ink); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn-accent {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 700;
+  }
+  .btn-accent:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+  .btn-danger { border-color: var(--led-err); color: var(--led-err); }
+  .btn-danger:hover:not(:disabled) { background: var(--badge-err-bg); border-color: var(--led-err); }
+
+  .help-q {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--muted);
+    cursor: help;
+    margin-left: 4px;
+    vertical-align: middle;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .oled .help-q, .oled-bar .help-q {
+    border-color: #3B3B42;
+    color: #93939A;
+  }
+  .help-q:hover, .help-q:focus {
+    border-color: var(--accent);
+    color: var(--accent);
+    outline: none;
+  }
+  .help-q::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 7px);
+    transform: translateX(-50%);
+    width: 240px;
+    max-width: 72vw;
+    padding: 7px 9px;
+    border-radius: 3px;
+    border: 1px solid var(--accent);
+    background: var(--tip-bg);
+    color: var(--tip-ink);
+    font-family: "Inter", "Segoe UI", sans-serif;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.35;
+    letter-spacing: 0;
+    text-transform: none;
+    text-align: left;
+    white-space: normal;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.12s ease;
+    z-index: 80;
+  }
+  .help-q:hover::after, .help-q:focus::after {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .oled-bar {
+    min-height: 54px;
+    background: var(--oled);
+    border: 1px solid var(--oled-line);
+    border-radius: 3px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    color: var(--oled-ink);
+    min-width: 0;
+  }
+  .oled-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+  }
+  .micro {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+  }
+  .oled .micro, .oled-bar .micro { color: var(--oled-dim); }
+  .url-val {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--oled-ink);
+    word-break: break-all;
+  }
+  .model-id-pill {
+    font-size: 11px;
+    color: var(--oled-ink);
+    padding: 2px 8px;
+    border: 1px solid var(--oled-line);
+    border-radius: 3px;
+    background: #141416;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .oled-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .oled-btn {
+    background: #1B1B1E;
+    border-color: #34343A;
+    color: var(--oled-ink);
+  }
+  .oled-btn:hover:not(:disabled) {
+    background: #27272C;
+    border-color: var(--oled-ink);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+    gap: 10px;
+    align-items: start;
+    min-width: 0;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .module {
+    background: var(--module);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .module-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .field-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .select, .input {
+    height: 34px;
+    border-radius: 3px;
+    border: 1px solid var(--line-strong);
+    background: var(--input-bg);
+    color: var(--ink);
+    padding: 0 9px;
+    min-width: 0;
+    width: 100%;
+  }
+  .select:focus, .input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .grow { flex: 1 1 180px; min-width: 0; }
+
+  .slider-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  input[type="range"].step-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--line-strong);
+    border-radius: 2px;
+    outline: none;
+    margin: 6px 0;
+  }
+  input[type="range"].step-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 20px;
+    background: var(--accent);
+    border: 1px solid var(--ink);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  input[type="range"].step-slider::-moz-range-thumb {
+    width: 14px;
+    height: 20px;
+    background: var(--accent);
+    border: 1px solid var(--ink);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .ticks {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 2px;
+    font-size: 10px;
+    color: var(--muted);
+    text-align: center;
+  }
+  .ticks button {
+    background: transparent;
+    border: none;
+    padding: 3px 0;
+    cursor: pointer;
+    color: var(--muted);
+    font-weight: 600;
+    border-radius: 2px;
+  }
+  .ticks button:hover { background: var(--pad-bg); color: var(--ink); }
+  .ticks button.active { color: var(--accent); font-weight: 700; }
+
+  .budget-box {
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 10px 11px;
+    background: var(--module-elev);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .bar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .fit-badge {
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border: 1px solid currentColor;
+  }
+  .fit-ok { color: var(--led-ready); background: var(--badge-ok-bg); }
+  .fit-tight { color: var(--led-warn); background: var(--badge-warn-bg); }
+  .fit-oom { color: var(--led-err); background: var(--badge-err-bg); }
+
+  .seg-bar {
+    height: 11px;
+    width: 100%;
+    background: var(--seg-track);
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    display: flex;
+    overflow: hidden;
+  }
+  .seg { height: 100%; transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+  .seg-dense { background: var(--seg-dense); }
+  .seg-hot { background: var(--seg-hot); }
+  .seg-kv { background: var(--seg-kv); }
+  .seg-scratch { background: var(--seg-scratch); }
+  .seg-cold { background: var(--seg-cold); }
+  .seg-os { background: var(--seg-os); }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { width: 7px; height: 7px; border-radius: 1px; display: inline-block; }
+
+  .pad-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .pad {
+    height: 36px;
+    border-radius: 3px;
+    border: 1px solid var(--line-strong);
+    background: var(--pad-bg);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .pad:hover { background: var(--pad-hover); }
+  .pad.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .hint-line {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .action-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: 6px;
+  }
+  .action-row .btn { height: 38px; font-size: 11px; }
+
+  details.drawer {
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--module-elev);
+  }
+  details.drawer summary {
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    user-select: none;
+  }
+  details.drawer summary:hover { color: var(--ink); }
+  .drawer-body {
+    padding: 10px;
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .drawer-check {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .check-lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .error-banner {
+    display: none;
+    padding: 8px 10px;
+    border-radius: 3px;
+    border: 1px solid var(--led-err);
+    background: var(--badge-err-bg);
+    color: var(--led-err);
+    font-size: 11px;
+    word-break: break-word;
+  }
+  .error-banner.show { display: block; }
+
+  .oled {
+    background: var(--oled);
+    border: 1px solid var(--oled-line);
+    border-radius: 3px;
+    padding: 14px;
+    color: var(--oled-ink);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .oled-row-primary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--oled-line);
+  }
+  .oled-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .oled-big {
+    font-size: clamp(18px, 1.8vw, 24px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--oled-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .oled-big.accent { color: var(--accent); }
+  .oled-row-sec {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+  .oled-val {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--oled-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .logs-wrap {
+    width: 100%;
+    max-height: 290px;
+    overflow-y: auto;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--oled);
+  }
+  table.logs {
+    width: 100%;
+    table-layout: auto;
+    border-collapse: collapse;
+    font-size: 10.5px;
+    color: var(--oled-ink);
+  }
+  table.logs th {
+    position: sticky;
+    top: 0;
+    background: #141416;
+    color: var(--oled-dim);
+    text-align: left;
+    padding: 6px 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--oled-line);
+    font-weight: 700;
+  }
+  table.logs td:nth-child(-n+5), table.logs th:nth-child(-n+5) {
+    white-space: nowrap;
+    word-break: normal;
+  }
+  table.logs td {
+    padding: 5px 6px;
+    border-bottom: 1px solid #1C1C1F;
+    vertical-align: top;
+    word-break: break-word;
+    white-space: normal;
+  }
+  table.logs tr:last-child td { border-bottom: none; }
+  .lvl-ERR, .lvl-ERROR { color: var(--led-err); }
+  .lvl-INFO { color: var(--led-ready); }
+  .msg-cell { color: #C8C8CE; }
+
+  .console-box {
+    background: var(--oled);
+    border: 1px solid var(--oled-line);
+    border-radius: 3px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .console-out {
+    height: 150px;
+    overflow-y: auto;
+    padding: 9px 10px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #D4D4D8;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .console-out .c-cmd { color: var(--accent); }
+  .console-out .c-ok { color: var(--led-ready); }
+  .console-out .c-err { color: var(--led-err); }
+  .console-in-row {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--oled-line);
+    background: #111113;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .console-prompt { color: var(--accent); font-weight: 700; font-size: 11px; }
+  .console-in {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 30px;
+    background: transparent;
+    border: none;
+    color: var(--oled-ink);
+    font-size: 11px;
+    outline: none;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    background: var(--oled);
+    border: 1px solid var(--accent);
+    color: var(--oled-ink);
+    padding: 8px 12px;
+    border-radius: 3px;
+    font-size: 11px;
+    z-index: 60;
+    display: none;
+  }
+  .toast.show { display: block; }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%;
+    max-width: 680px;
+    background: var(--module);
+    border: 1px solid var(--line-strong);
+    border-radius: 3px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 90vh;
+    overflow: auto;
+  }
+  .tab-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  pre.snippet {
+    margin: 0;
+    padding: 12px;
+    background: var(--oled);
+    border: 1px solid var(--oled-line);
+    border-radius: 3px;
+    color: var(--oled-ink);
+    font-size: 11px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  @media (min-width: 1800px) {
+    .grid { grid-template-columns: minmax(0, 52fr) minmax(0, 48fr); }
+    .logs-wrap { max-height: 360px; }
+  }
+  @media (max-width: 960px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .oled-row-primary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .oled-row-sec { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .drawer-body { grid-template-columns: minmax(0, 1fr); }
+    .action-row { grid-template-columns: 1fr 1fr; }
+    .action-row .btn-accent { grid-column: 1 / -1; }
+    .pad-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ticks { font-size: 9px; }
+    .top-rail { padding: 8px; }
+    .url-val { font-size: 13px; }
+    .logs-wrap { overflow-x: auto; }
+    table.logs { min-width: 560px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seg, .btn, .pad, .help-q::after { transition: none; }
+    .led-dot.loading, .led-dot.busy { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top-rail">
+    <div class="brand-group">
+      <div class="brand mono">NEMOCHONK <span>//</span> ENGINE</div>
+      <div class="led-pill mono" id="statePill">
+        <span class="led-dot idle" id="stateDot"></span>
+        <span id="stateText">CONNECTING</span>
+      </div>
+    </div>
+    <div class="sys-strip mono" id="sysStrip">
+      <span id="sysGpu">--</span>
+      <span class="sys-sep">|</span>
+      <span id="sysCpu">--</span>
+      <span class="sys-sep">|</span>
+      <span id="sysRam">--</span>
+    </div>
+    <div class="rail-actions">
+      <button type="button" class="btn" id="btnPing">Ping API</button>
+      <button type="button" class="btn" id="btnConnect">Connect</button>
+      <button type="button" class="btn" id="btnTheme">Light</button>
+    </div>
+  </header>
+
+  <section class="oled-bar">
+    <div class="oled-bar-left">
+      <div style="min-width:0">
+        <div class="micro">OpenAI Base URL <span class="help-q" tabindex="0" data-tip="Paste this URL into OpenCode, Open WebUI, or any OpenAI-compatible client. Any non-empty API key works (e.g. local).">?</span></div>
+        <div class="url-val mono" id="baseUrlText">--</div>
+      </div>
+      <div class="model-id-pill mono" id="activeModelPill" title="Active Model ID">--</div>
+    </div>
+    <div class="oled-bar-right">
+      <span class="mono" id="pingResult" style="font-size:11px;color:#8E8E93"></span>
+      <button type="button" class="btn oled-btn" id="btnCopyUrl">Copy URL</button>
+    </div>
+  </section>
+
+  <main class="grid">
+    <section class="col">
+      <div class="module">
+        <div class="module-head">
+          <span class="micro">Control Deck</span>
+          <span class="micro mono" id="deckDirty">SYNCED</span>
+        </div>
+
+        <div class="error-banner mono" id="errorBanner"></div>
+
+        <div class="field">
+          <label class="micro" for="modelSelect">Model Container (.nchonk) <span class="help-q" tabindex="0" data-tip="Packed weight file. Hot experts live on GPU VRAM (MXFP4) and cold experts live in system RAM (FWHT-64 2-bit).">?</span></label>
+          <div class="field-row">
+            <select id="modelSelect" class="select mono grow"></select>
+            <button type="button" class="btn" id="btnRefreshModels">Refresh</button>
+          </div>
+          <details class="drawer" id="customPathDrawer">
+            <summary>Custom Model Path</summary>
+            <div style="padding:8px 10px;border-top:1px solid var(--line);">
+              <input type="text" id="customModelPath" class="input mono" placeholder="Override with absolute or relative .nchonk path">
+            </div>
+          </details>
+        </div>
+
+        <div class="field">
+          <div class="bar-head">
+            <span class="micro">Context Window (max_ctx) <span class="help-q" tabindex="0" data-tip="Maximum tokens the server remembers in one conversation (prompt + reply). Higher values use more VRAM for KV+DSA cache. Pick AUTO-FIT if unsure.">?</span></span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="mono" id="ctxLabel" style="font-weight:700;">--</span>
+              <button type="button" class="btn" id="btnAutoFit" style="height:24px;padding:0 8px;font-size:10px;" title="Choose the largest context preset that fits safely in free VRAM">AUTO-FIT</button>
+            </div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="ctxSlider" class="step-slider" min="0" max="8" step="1" value="5">
+            <div class="ticks mono" id="ctxTicks">
+              <button type="button" data-idx="0">4K</button>
+              <button type="button" data-idx="1">8K</button>
+              <button type="button" data-idx="2">16K</button>
+              <button type="button" data-idx="3">32K</button>
+              <button type="button" data-idx="4">64K</button>
+              <button type="button" data-idx="5">128K</button>
+              <button type="button" data-idx="6">256K</button>
+              <button type="button" data-idx="7">512K</button>
+              <button type="button" data-idx="8">1M</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="budget-box">
+          <div class="bar-head">
+            <span class="micro">VRAM Budget (GiB) <span class="help-q" tabindex="0" data-tip="Live GPU memory estimate from the .nchonk header and driver free memory. Binary GiB (1024^3) matches Windows Task Manager and GPU specs.">?</span></span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="mono" id="vramBudgetText">--</span>
+              <span class="fit-badge mono fit-ok" id="vramFitBadge">--</span>
+            </div>
+          </div>
+          <div class="seg-bar">
+            <div class="seg seg-dense" id="segDense" style="width:0%"></div>
+            <div class="seg seg-hot" id="segHot" style="width:0%"></div>
+            <div class="seg seg-kv" id="segKv" style="width:0%"></div>
+            <div class="seg seg-scratch" id="segScratch" style="width:0%"></div>
+          </div>
+          <div class="legend mono" id="vramLegend">
+            <span class="leg-item"><i class="swatch" style="background:var(--seg-dense)"></i>Dense <span id="legDense">--</span></span>
+            <span class="leg-item"><i class="swatch" style="background:var(--seg-hot)"></i>Hot <span id="legHot">--</span></span>
+            <span class="leg-item"><i class="swatch" style="background:var(--seg-kv)"></i>KV+DSA <span id="legKv">--</span></span>
+            <span class="leg-item"><i class="swatch" style="background:var(--seg-scratch)"></i>Scratch <span id="legScratch">--</span></span>
+          </div>
+
+          <div class="bar-head" style="margin-top:4px;">
+            <span class="micro">System RAM Budget (GiB) <span class="help-q" tabindex="0" data-tip="Cold MoE experts stay resident in host DDR5 RAM so the CPU can compute them in parallel with GPU mixer layers.">?</span></span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="mono" id="ramBudgetText">--</span>
+              <span class="micro mono" id="ramLockText">--</span>
+            </div>
+          </div>
+          <div class="seg-bar">
+            <div class="seg seg-cold" id="segCold" style="width:0%"></div>
+            <div class="seg seg-os" id="segOs" style="width:0%"></div>
+          </div>
+          <div class="legend mono">
+            <span class="leg-item"><i class="swatch" style="background:var(--seg-cold)"></i>Cold Bank <span id="legCold">--</span></span>
+            <span class="leg-item"><i class="swatch" style="background:var(--seg-os)"></i>OS Used <span id="legOs">--</span></span>
+            <span class="leg-item">Rec Max: <span id="legRec">--</span></span>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="bar-head">
+            <span class="micro">Thinking Mode (Tekken v15) <span class="help-q" tabindex="0" data-tip="OFF skips internal reasoning for fastest direct answers. LOW, HIGH, and MAX let the model think inside [THINK]...[/THINK] before answering. Pick HIGH for math/code, OFF for quick chat.">?</span></span>
+            <span class="micro mono" id="maxTokIndicator">Max Tokens: AUTO (EOS)</span>
+          </div>
+          <div class="pad-grid" id="thinkingPads">
+            <button type="button" class="pad mono" data-mode="off">OFF</button>
+            <button type="button" class="pad mono" data-mode="low">LOW</button>
+            <button type="button" class="pad mono" data-mode="high">HIGH</button>
+            <button type="button" class="pad mono" data-mode="max">MAX</button>
+          </div>
+          <div class="hint-line">
+            <span id="thinkingHint">Select default mode for API requests without explicit override.</span>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button type="button" class="btn btn-accent" id="btnLoad">LOAD / APPLY</button>
+          <button type="button" class="btn btn-danger" id="btnUnload">UNLOAD</button>
+          <button type="button" class="btn" id="btnCancel">CANCEL</button>
+        </div>
+
+        <details class="drawer" id="advDrawer">
+          <summary>Advanced Sampling &amp; Guards</summary>
+          <div class="drawer-body">
+            <div class="field">
+              <label class="micro" for="inpTemp">Temperature <span class="help-q" tabindex="0" data-tip="Controls randomness. 0.0 is deterministic (best for coding/evals). 0.2-0.7 adds natural phrasing.">?</span></label>
+              <input type="number" id="inpTemp" class="input mono" step="0.05" min="0" max="4">
+            </div>
+            <div class="field">
+              <label class="micro" for="inpTopP">Top-P <span class="help-q" tabindex="0" data-tip="Nucleus sampling cutoff. 0.95 ignores the lowest-probability 5% tail. Keep 0.90-0.95 if unsure.">?</span></label>
+              <input type="number" id="inpTopP" class="input mono" step="0.01" min="0.01" max="1">
+            </div>
+            <div class="field">
+              <label class="micro" for="inpRep">Repeat Penalty <span class="help-q" tabindex="0" data-tip="Slightly penalizes repeating recent tokens. 1.05 prevents loops without hurting code syntax.">?</span></label>
+              <input type="number" id="inpRep" class="input mono" step="0.01" min="1" max="2">
+            </div>
+            <div class="drawer-check">
+              <label class="check-lbl">
+                <input type="checkbox" id="chkBlockTools"> Block Tool Markers
+                <span class="help-q" tabindex="0" data-tip="Leave unchecked (default) so OpenCode, Claude Code, and Cline can use native tool calling. Check only to force plain-text responses and silently ignore incoming tools.">?</span>
+              </label>
+              <label class="check-lbl" title="Leave unchecked to run cleanly until natural EOS token"><input type="checkbox" id="chkOverrideMaxTok"> Max Tokens Override</label>
+              <input type="number" id="inpMaxTokens" class="input mono" style="width:110px;height:28px;" min="1" max="1048576" disabled placeholder="AUTO">
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="col">
+      <div class="oled">
+        <div class="oled-row-primary">
+          <div class="oled-cell">
+            <span class="micro">DECODE tok/s</span>
+            <span class="oled-big mono accent" id="mDecode">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">PREFILL tok/s</span>
+            <span class="oled-big mono" id="mPrefill">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">CTX USED / MAX</span>
+            <span class="oled-big mono" id="mCtx">--</span>
+          </div>
+        </div>
+        <div class="oled-row-sec">
+          <div class="oled-cell">
+            <span class="micro">VRAM LIVE</span>
+            <span class="oled-val mono" id="mVram">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">COLD RAM</span>
+            <span class="oled-val mono" id="mColdRam">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">HOT HIT % <span class="help-q" tabindex="0" data-tip="Percentage of routed MoE experts served directly from fast GPU VRAM instead of CPU RAM.">?</span></span>
+            <span class="oled-val mono" id="mHotHit">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">ZERO-SKIP % <span class="help-q" tabindex="0" data-tip="Share of ReLU^2 intermediate neurons equal to exact zero, skipped completely on CPU/GPU.">?</span></span>
+            <span class="oled-val mono" id="mZeroSkip">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">MEM LOCK <span class="help-q" tabindex="0" data-tip="OS working-set lock status. 'unlocked' means normal user privileges; running elevated enables larger lock privileges if supported.">?</span></span>
+            <span class="oled-val mono" id="mLock">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">FAULTS</span>
+            <span class="oled-val mono" id="mFaults">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">REQUESTS</span>
+            <span class="oled-val mono" id="mReqs">--</span>
+          </div>
+          <div class="oled-cell">
+            <span class="micro">UPTIME</span>
+            <span class="oled-val mono" id="mUptime">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="module" style="gap:8px;">
+        <div class="module-head">
+          <span class="micro">Server Event Log</span>
+          <span class="micro mono" id="logCount">0</span>
+        </div>
+        <div class="logs-wrap">
+          <table class="logs mono">
+            <colgroup>
+              <col style="width:14%">
+              <col style="width:24%">
+              <col style="width:11%">
+              <col style="width:16%">
+              <col style="width:10%">
+              <col style="width:25%">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Endpoint</th>
+                <th>P/G</th>
+                <th>Pre/Dec</th>
+                <th>Stat</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody id="logsBody">
+              <tr><td colspan="6" style="color:#7C7C82;">Waiting for events...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <details class="drawer" id="consoleDrawer" open>
+        <summary>CMD / Safe Engine Console</summary>
+        <div class="console-box" style="border:none;border-top:1px solid var(--line);border-radius:0;">
+          <div class="console-out mono" id="consoleOut"></div>
+          <form class="console-in-row" id="consoleForm" autocomplete="off">
+            <span class="console-prompt mono">nce&gt;</span>
+            <input type="text" class="console-in mono" id="consoleIn" placeholder="Type help, doctor, status, budget 262144, ping, reload, unload, cancel, clear">
+          </form>
+        </div>
+      </details>
+    </section>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="connectModal" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
+  <div class="modal">
+    <div class="module-head" style="padding-bottom:8px;">
+      <span class="micro" id="connectTitle">Client Connection Snippets</span>
+      <button type="button" class="btn" id="btnCloseModal">Close</button>
+    </div>
+    <div class="tab-row" id="snippetTabs">
+      <button type="button" class="btn tab-btn active" data-tab="opencode">OpenCode</button>
+      <button type="button" class="btn tab-btn" data-tab="openwebui">Open WebUI</button>
+      <button type="button" class="btn tab-btn" data-tab="claude">Claude Code / Proxy</button>
+      <button type="button" class="btn tab-btn" data-tab="curl">cURL</button>
+    </div>
+    <pre class="snippet mono" id="snippetCode"></pre>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button type="button" class="btn btn-accent" id="btnCopySnippet">Copy Snippet</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast mono" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+  const CTX_PRESETS = [4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576];
+  const THINKING_HINTS = {
+    off: "Empty [THINK][/THINK] block. Fast direct response without reasoning.",
+    low: "Tekken v15 reasoning_effort=low. Concise internal trace.",
+    high: "Tekken v15 reasoning_effort=high. Deeper internal reasoning (good for math/code).",
+    max: "Tekken v15 reasoning_effort=max. Full reasoning budget until EOS."
+  };
+
+  const state = {
+    config: null,
+    system: null,
+    budget: null,
+    models: [],
+    dirty: false,
+    thinkingMode: "off",
+    snippetTab: "opencode",
+    theme: localStorage.getItem("nce_theme") === "light" ? "light" : "dark",
+    pollTimer: null
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function fmtGiB(bytes) {
+    if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return "--";
+    return (bytes / (1024 ** 3)).toFixed(2) + " GiB";
+  }
+  function fmtNum(v, digits = 1) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return "--";
+    return Number(v).toFixed(digits);
+  }
+  function fmtInt(v) {
+    if (v === null || v === undefined || !Number.isFinite(v)) return "--";
+    return Math.round(v).toLocaleString();
+  }
+  function fmtUptime(sec) {
+    if (sec === null || sec === undefined || !Number.isFinite(sec)) return "--";
+    const s = Math.floor(sec);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+    if (m > 0) return `${m}m ${String(r).padStart(2, "0")}s`;
+    return `${r}s`;
+  }
+  function fmtTime(ts) {
+    if (!ts) return "--";
+    return new Date(ts * 1000).toTimeString().slice(0, 8);
+  }
+  function ctxToIdx(ctx) {
+    let best = 0;
+    let bestDiff = Infinity;
+    for (let i = 0; i < CTX_PRESETS.length; i++) {
+      const diff = Math.abs(CTX_PRESETS[i] - ctx);
+      if (diff < bestDiff) { bestDiff = diff; best = i; }
+    }
+    return best;
+  }
+  function activeBaseUrl() { return `${location.origin}/v1`; }
+  function selectedModelPath() {
+    const custom = $("customModelPath").value.trim();
+    if (custom) return custom;
+    return $("modelSelect").value || (state.config ? state.config.model_path : "");
+  }
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+  function logConsole(text, cls = "") {
+    const out = $("consoleOut");
+    const line = document.createElement("div");
+    if (cls) line.className = cls;
+    line.textContent = text;
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+  }
+  function setTheme(t) {
+    state.theme = t === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    localStorage.setItem("nce_theme", state.theme);
+    $("btnTheme").textContent = state.theme === "dark" ? "Light" : "Dark";
+  }
+  function setDirty(flag) {
+    state.dirty = flag;
+    $("deckDirty").textContent = flag ? "UNAPPLIED" : "SYNCED";
+    $("deckDirty").style.color = flag ? "var(--accent)" : "";
+  }
+  function setLedState(rawState) {
+    const s = String(rawState || "disconnected").toLowerCase();
+    const dot = $("stateDot");
+    dot.className = "led-dot";
+    if (s === "ready") dot.classList.add("ready");
+    else if (s === "loading" || s === "busy") dot.classList.add("loading");
+    else if (s === "idle") dot.classList.add("idle");
+    else dot.classList.add("error");
+    $("stateText").textContent = s.toUpperCase();
+  }
+  function updateThinkingUI(mode) {
+    state.thinkingMode = mode;
+    document.querySelectorAll("#thinkingPads .pad").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+    });
+    $("thinkingHint").textContent = THINKING_HINTS[mode] || "";
+  }
+  function updateMaxTokIndicator() {
+    const overrideOn = $("chkOverrideMaxTok").checked;
+    $("inpMaxTokens").disabled = !overrideOn;
+    $("maxTokIndicator").textContent = overrideOn
+      ? `Max Tokens: ${$("inpMaxTokens").value || "--"}`
+      : "Max Tokens: AUTO (EOS)";
+  }
+  function updateCtxUI(idx) {
+    const val = CTX_PRESETS[idx] || CTX_PRESETS[0];
+    $("ctxSlider").value = String(idx);
+    $("ctxLabel").textContent = val.toLocaleString() + " tok";
+    document.querySelectorAll("#ctxTicks button").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.idx) === idx);
+    });
+  }
+
+  function renderSystem(sys) {
+    if (!sys) return;
+    state.system = sys;
+    const vnni = sys.has_avx512_vnni ? "AVX-512 VNNI" : "no-VNNI";
+    $("sysGpu").textContent = `${sys.gpu_name} (${sys.gpu_arch}) ${fmtGiB(sys.vram_total_bytes)}`;
+    $("sysCpu").textContent = `${sys.cpu_name} | ${sys.physical_cores}C (${sys.worker_cores.length}w) ${vnni}`;
+    $("sysRam").textContent = `RAM ${fmtGiB(sys.ram_total_bytes)} (${fmtGiB(sys.ram_avail_bytes)} avail)`;
+    $("ramLockText").textContent = `LOCK: ${sys.virtual_lock_status}`;
+  }
+
+  function renderBudget(b) {
+    state.budget = b;
+    if (!b) {
+      $("vramBudgetText").textContent = "--";
+      $("vramFitBadge").textContent = "--";
+      $("ramBudgetText").textContent = "--";
+      return;
+    }
+    const vTot = Math.max(b.vram_total_bytes || 1, 1);
+    const pct = (x) => Math.max(0, Math.min(100, (x / vTot) * 100)).toFixed(2) + "%";
+    $("segDense").style.width = pct(b.dense_vram_bytes);
+    $("segHot").style.width = pct(b.hot_vram_bytes);
+    $("segKv").style.width = pct(b.kv_and_dsa_vram_bytes);
+    $("segScratch").style.width = pct(b.scratch_vram_bytes);
+    $("legDense").textContent = fmtGiB(b.dense_vram_bytes);
+    $("legHot").textContent = fmtGiB(b.hot_vram_bytes);
+    $("legKv").textContent = fmtGiB(b.kv_and_dsa_vram_bytes);
+    $("legScratch").textContent = fmtGiB(b.scratch_vram_bytes);
+    $("vramBudgetText").textContent = `${fmtGiB(b.estimated_total_vram_bytes)} / ${fmtGiB(b.vram_total_bytes)}`;
+
+    const badge = $("vramFitBadge");
+    badge.className = "fit-badge mono";
+    const status = String(b.fit_status || "oom").toLowerCase();
+    badge.textContent = status.toUpperCase();
+    if (status === "ok") badge.classList.add("fit-ok");
+    else if (status === "tight") badge.classList.add("fit-tight");
+    else badge.classList.add("fit-oom");
+
+    const rTot = Math.max(b.ram_total_bytes || 1, 1);
+    const osUsed = Math.max(0, rTot - (b.ram_avail_bytes || 0));
+    const rPct = (x) => Math.max(0, Math.min(100, (x / rTot) * 100)).toFixed(2) + "%";
+    $("segCold").style.width = rPct(b.cold_ram_bytes);
+    $("segOs").style.width = rPct(osUsed);
+    $("legCold").textContent = fmtGiB(b.cold_ram_bytes);
+    $("legOs").textContent = fmtGiB(osUsed);
+    $("legRec").textContent = Number(b.recommended_max_ctx).toLocaleString();
+    $("ramBudgetText").textContent = `${fmtGiB(b.cold_ram_bytes + osUsed)} / ${fmtGiB(b.ram_total_bytes)}`;
+
+    const busyOrLoading = state.config && (state.config.state === "busy" || state.config.state === "loading");
+    $("btnLoad").disabled = busyOrLoading || status === "oom";
+  }
+
+  function renderConfig(cfg) {
+    state.config = cfg;
+    setLedState(cfg.state);
+    $("baseUrlText").textContent = activeBaseUrl();
+    $("activeModelPill").textContent = cfg.model_name || "--";
+
+    const errBox = $("errorBanner");
+    if (cfg.last_error) {
+      errBox.textContent = cfg.last_error;
+      errBox.classList.add("show");
+    } else {
+      errBox.classList.remove("show");
+    }
+
+    const busyOrLoading = cfg.state === "busy" || cfg.state === "loading";
+    const isOom = state.budget && state.budget.fit_status === "oom";
+    $("btnLoad").disabled = busyOrLoading || isOom;
+    $("btnUnload").disabled = busyOrLoading || cfg.state === "idle";
+    $("btnCancel").disabled = cfg.state !== "busy";
+
+    if (!state.dirty) {
+      if (cfg.model_path && Array.from($("modelSelect").options).some((o) => o.value === cfg.model_path)) {
+        $("modelSelect").value = cfg.model_path;
+      }
+      updateCtxUI(ctxToIdx(cfg.max_ctx));
+      updateThinkingUI(cfg.thinking_mode || "off");
+      $("inpTemp").value = String(cfg.temp);
+      $("inpTopP").value = String(cfg.top_p);
+      $("inpRep").value = String(cfg.repeat_penalty);
+      $("chkBlockTools").checked = Boolean(cfg.block_tools);
+      const hasOverride = cfg.max_tokens !== null && cfg.max_tokens !== undefined;
+      $("chkOverrideMaxTok").checked = hasOverride;
+      $("inpMaxTokens").value = hasOverride ? String(cfg.max_tokens) : "";
+      updateMaxTokIndicator();
+    }
+    renderSnippet();
+  }
+
+  function renderMetrics(m) {
+    if (!m) return;
+    $("mDecode").textContent = fmtNum(m.decode_tok_s, 1);
+    $("mPrefill").textContent = fmtNum(m.prefill_tok_s, 1);
+    $("mCtx").textContent = m.ctx_used === null || m.ctx_used === undefined
+      ? `-- / ${fmtInt(m.max_ctx)}`
+      : `${fmtInt(m.ctx_used)} / ${fmtInt(m.max_ctx)}`;
+    $("mVram").textContent = m.vram_bytes === null ? "--" : fmtGiB(m.vram_bytes);
+    $("mColdRam").textContent = m.ram_cold_bytes === null ? "--" : fmtGiB(m.ram_cold_bytes);
+    $("mHotHit").textContent = m.hot_hit_pct === null ? "--" : `${fmtNum(m.hot_hit_pct, 1)}%`;
+    $("mZeroSkip").textContent = m.cpu_zero_skip_pct === null ? "--" : `${fmtNum(m.cpu_zero_skip_pct, 1)}%`;
+    $("mLock").textContent = m.virtual_lock || "--";
+    $("mLock").title = m.virtual_lock || "";
+    $("mFaults").textContent = m.process_faults === null ? "--" : fmtInt(m.process_faults);
+    $("mReqs").textContent = fmtInt(m.requests_served);
+    $("mUptime").textContent = fmtUptime(m.uptime_s);
+  }
+
+  function renderLogs(logs) {
+    $("logCount").textContent = String(logs.length);
+    const body = $("logsBody");
+    if (!logs.length) {
+      body.replaceChildren(); const empty = body.insertRow().insertCell(); empty.colSpan = 6; empty.textContent = 'No events recorded.';
+      return;
+    }
+    const rows = logs.slice().reverse().slice(0, 60).map((e) => {
+      const tr = document.createElement("tr");
+      const cells = [
+        [fmtTime(e.ts), ""],
+        [e.endpoint || "--", ""],
+        [`${e.prompt_tok ?? 0}/${e.gen_tok ?? 0}`, ""],
+        [`${fmtNum(e.prefill_tok_s, 1)}/${fmtNum(e.decode_tok_s, 1)}`, ""],
+        [e.status || "--", `lvl-${e.level}`],
+        [e.message || "", "msg-cell"]
+      ];
+      for (const [text, cls] of cells) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        if (cls) td.className = cls;
+        tr.appendChild(td);
+      }
+      return tr;
+    });
+    body.replaceChildren(...rows);
+  }
+
+  function renderSnippet() {
+    const base = activeBaseUrl();
+    const model = (state.config && state.config.model_name) || "nemochonk";
+    const tab = state.snippetTab;
+    let code = "";
+    if (tab === "opencode") {
+      code = JSON.stringify({
+        provider: {
+          nemochonk: {
+            npm: "@ai-sdk/openai-compatible",
+            name: "NemoChonk Local",
+            options: { baseURL: base, apiKey: "local" },
+            models: { [model]: { name: model } }
+          }
+        }
+      }, null, 2);
+    } else if (tab === "openwebui") {
+      code = `OpenAI API Base URL : ${base}\nAPI Key             : local\nModel ID            : ${model}`;
+    } else if (tab === "claude") {
+      code = `OPENAI_BASE_URL=${base}\nOPENAI_API_KEY=local\nOPENAI_MODEL=${model}`;
+    } else {
+      code = `curl -s ${base}/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }], stream: false })}'`;
+    }
+    $("snippetCode").textContent = code;
+  }
+
+  async function fetchJson(url, opts) {
+    const res = await fetch(url, opts);
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const j = await res.json();
+        if (j && j.error && j.error.message) detail = j.error.message;
+      } catch (_) {}
+      throw new Error(detail);
+    }
+    return res.json();
+  }
+
+  async function fetchSystem() {
+    try { renderSystem(await fetchJson("/api/system")); } catch (_) {}
+  }
+
+  async function fetchModels() {
+    try {
+      const data = await fetchJson("/api/models");
+      state.models = data.models || [];
+      const sel = $("modelSelect");
+      const prev = sel.value || data.active || "";
+      sel.replaceChildren();
+      for (const m of state.models) {
+        const opt = document.createElement("option");
+        opt.value = m.path;
+        opt.textContent = `${m.filename} (${m.layout}, ${fmtGiB(m.size_bytes)})`;
+        opt.title = `hot ${m.hot_per_layer} / cold ${m.cold_per_layer}`;
+        sel.appendChild(opt);
+      }
+      if (prev && Array.from(sel.options).some((o) => o.value === prev)) {
+        sel.value = prev;
+      }
+    } catch (e) {
+      toast(`Models scan failed: ${e.message}`);
+    }
+  }
+
+  async function fetchBudget(ctxOverride) {
+    const modelPath = selectedModelPath();
+    const maxCtx = ctxOverride || CTX_PRESETS[Number($("ctxSlider").value)] || CTX_PRESETS[0];
+    if (!modelPath) return null;
+    try {
+      const qs = new URLSearchParams({ model: modelPath, max_ctx: String(maxCtx) });
+      const b = await fetchJson(`/api/budget?${qs.toString()}`);
+      if (!ctxOverride) renderBudget(b);
+      return b;
+    } catch (e) {
+      if (!ctxOverride) {
+        renderBudget(null);
+        $("vramFitBadge").textContent = "ERR";
+        $("vramFitBadge").className = "fit-badge mono fit-oom";
+        $("vramBudgetText").textContent = e.message;
+      }
+      return null;
+    }
+  }
+
+  let refreshing = false;
+  async function refreshAll() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      const cfg = await fetchJson("/api/config");
+      renderConfig(cfg);
+      const [metricsRes, logsRes] = await Promise.allSettled([
+        fetchJson("/api/metrics"),
+        fetchJson("/api/logs")
+      ]);
+      if (metricsRes.status === "fulfilled") renderMetrics(metricsRes.value);
+      if (logsRes.status === "fulfilled") renderLogs(logsRes.value.logs || []);
+    } catch (_) {
+      setLedState("disconnected");
+      $("errorBanner").textContent = "Cannot reach /api/config on local server.";
+      $("errorBanner").classList.add("show");
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  async function applyLoad() {
+    const maxCtx = CTX_PRESETS[Number($("ctxSlider").value)] || CTX_PRESETS[0];
+    const overrideOn = $("chkOverrideMaxTok").checked;
+    const maxTokensVal = overrideOn ? Number($("inpMaxTokens").value) : null;
+    if (overrideOn && (!Number.isInteger(maxTokensVal) || maxTokensVal < 1 || maxTokensVal > 1048576)) {
+      toast("Invalid Max Tokens Override");
+      return;
+    }
+    const body = {
+      model_path: selectedModelPath(),
+      max_ctx: maxCtx,
+      thinking_mode: state.thinkingMode,
+      block_tools: $("chkBlockTools").checked,
+      temp: Number($("inpTemp").value),
+      top_p: Number($("inpTopP").value),
+      repeat_penalty: Number($("inpRep").value),
+      max_tokens: maxTokensVal
+    };
+    $("btnLoad").disabled = true;
+    setLedState("loading");
+    try {
+      const cfg = await fetchJson("/api/load", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      setDirty(false);
+      renderConfig(cfg);
+      await fetchSystem();
+      await fetchBudget();
+      await refreshAll();
+      toast("Configuration applied");
+      logConsole(`Loaded ${cfg.model_name} (max_ctx=${cfg.max_ctx})`, "c-ok");
+    } catch (e) {
+      toast(`Load error: ${e.message}`);
+      logConsole(`Load error: ${e.message}`, "c-err");
+      await refreshAll();
+    }
+  }
+
+  async function doUnload() {
+    $("btnUnload").disabled = true;
+    try {
+      await fetchJson("/api/unload", { method: "POST" });
+      await fetchSystem();
+      await fetchBudget();
+      await refreshAll();
+      toast("Model unloaded");
+      logConsole("Model unloaded; VRAM and cold RAM released.", "c-ok");
+    } catch (e) {
+      toast(`Unload failed: ${e.message}`);
+      logConsole(`Unload error: ${e.message}`, "c-err");
+      await refreshAll();
+    }
+  }
+
+  async function doCancel() {
+    try {
+      await fetchJson("/api/cancel", { method: "POST" });
+      toast("Cancel signal sent");
+      logConsole("Cancel flag asserted.", "c-ok");
+    } catch (e) {
+      toast(`Cancel failed: ${e.message}`);
+    }
+  }
+
+  async function doPing() {
+    const out = $("pingResult");
+    out.textContent = "ping...";
+    const t0 = performance.now();
+    try {
+      const model = (state.config && state.config.model_name) || "";
+      const res = await fetchJson("/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content: "Reply OK." }],
+          max_tokens: 8,
+          temperature: 0,
+          thinking_mode: "off",
+          stream: false
+        })
+      });
+      const ms = Math.round(performance.now() - t0);
+      const cTok = res.usage ? res.usage.completion_tokens : 0;
+      const msg = `OK ${ms}ms (${cTok} tok)`;
+      out.textContent = msg;
+      out.style.color = "var(--led-ready)";
+      await refreshAll();
+      return msg;
+    } catch (e) {
+      const msg = `ERR: ${e.message}`;
+      out.textContent = msg;
+      out.style.color = "var(--led-err)";
+      return msg;
+    }
+  }
+
+  // Safe built-in engine commands only. Never executes arbitrary OS shell commands.
+  async function runConsoleCommand(raw) {
+    const line = raw.trim();
+    if (!line) return;
+    logConsole(`nce> ${line}`, "c-cmd");
+    const parts = line.split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+    if (cmd === "help") {
+      logConsole("Built-in safe commands:\n  help            List commands\n  doctor          Live hardware, ROCm, AVX-512 & memory check\n  status          Current config & telemetry summary\n  budget <ctx>    Calculate VRAM/RAM budget (e.g. budget 262144)\n  ping            Send 1-shot test prompt to /v1/chat/completions\n  reload          Apply current deck settings / reload model\n  unload          Release VRAM and cold RAM bank\n  cancel          Abort active generation\n  clear           Clear console output");
+    } else if (cmd === "clear") {
+      $("consoleOut").replaceChildren();
+    } else if (cmd === "doctor") {
+      await fetchSystem();
+      const s = state.system;
+      const b = await fetchBudget(state.config ? state.config.max_ctx : 131072);
+      if (s) {
+        logConsole(`GPU      : ${s.gpu_name} (${s.gpu_arch}) | ${fmtGiB(s.vram_free_bytes)} free / ${fmtGiB(s.vram_total_bytes)}`, "c-ok");
+        logConsole(`CPU      : ${s.cpu_name} | ${s.physical_cores}C workers=[${s.worker_cores.join(",")}] AVX512-VNNI=${s.has_avx512_vnni}`);
+        logConsole(`RAM      : ${fmtGiB(s.ram_avail_bytes)} avail / ${fmtGiB(s.ram_total_bytes)} | Lock=${s.virtual_lock_status}`);
+        logConsole(`Runtime  : ${s.os_name} | ROCm=${s.rocm_version}`);
+      }
+      if (b) {
+        logConsole(`Budget   : ctx=${b.max_ctx} est=${fmtGiB(b.estimated_total_vram_bytes)} fit=${b.fit_status.toUpperCase()} rec_max=${b.recommended_max_ctx}`);
+      }
+    } else if (cmd === "status") {
+      await refreshAll();
+      const c = state.config;
+      if (c) {
+        logConsole(`state=${c.state} model=${c.model_name} ctx=${c.max_ctx} thinking=${c.thinking_mode} temp=${c.temp} max_tokens=${c.max_tokens ?? "AUTO(EOS)"}`, "c-ok");
+      }
+    } else if (cmd === "budget") {
+      const ctx = Number(parts[1] || (state.config ? state.config.max_ctx : 131072));
+      if (!Number.isFinite(ctx) || ctx < 1024 || ctx > 1048576) {
+        logConsole("Usage: budget <1024..1048576>", "c-err");
+        return;
+      }
+      const b = await fetchBudget(Math.round(ctx));
+      if (!b) { logConsole("Budget query failed.", "c-err"); return; }
+      logConsole(`ctx=${b.max_ctx} | dense=${fmtGiB(b.dense_vram_bytes)} hot=${fmtGiB(b.hot_vram_bytes)} kv_dsa=${fmtGiB(b.kv_and_dsa_vram_bytes)} scratch=${fmtGiB(b.scratch_vram_bytes)} | total=${fmtGiB(b.estimated_total_vram_bytes)} / ${fmtGiB(b.vram_total_bytes)} [${b.fit_status.toUpperCase()}] rec_max=${b.recommended_max_ctx}`, b.fit_status === "oom" ? "c-err" : "c-ok");
+    } else if (cmd === "ping") {
+      const msg = await doPing();
+      logConsole(msg, msg.startsWith("OK") ? "c-ok" : "c-err");
+    } else if (cmd === "reload") {
+      await applyLoad();
+    } else if (cmd === "unload") {
+      await doUnload();
+    } else if (cmd === "cancel") {
+      await doCancel();
+    } else {
+      logConsole(`Unknown safe command '${cmd}'. Type 'help'. (OS shell execution is disabled.)`, "c-err");
+    }
+  }
+
+  async function copyText(txt, label) {
+    try {
+      await navigator.clipboard.writeText(txt);
+    } catch (_) {
+      const ta = document.createElement("textarea");
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    toast(`${label} copied`);
+  }
+
+  function wire() {
+    setTheme(state.theme);
+    $("baseUrlText").textContent = activeBaseUrl();
+    logConsole("Safe engine console ready. Type 'help' for built-in commands.");
+
+    $("btnTheme").addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
+    $("btnCopyUrl").addEventListener("click", () => copyText(activeBaseUrl(), "Base URL"));
+    $("btnConnect").addEventListener("click", () => {
+      renderSnippet();
+      $("connectModal").classList.add("open");
+    });
+    $("btnCloseModal").addEventListener("click", () => $("connectModal").classList.remove("open"));
+    $("connectModal").addEventListener("click", (e) => {
+      if (e.target === $("connectModal")) $("connectModal").classList.remove("open");
+    });
+    document.querySelectorAll("#snippetTabs .tab-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.snippetTab = b.dataset.tab;
+        document.querySelectorAll("#snippetTabs .tab-btn").forEach((x) => x.classList.toggle("active", x === b));
+        renderSnippet();
+      });
+    });
+    $("btnCopySnippet").addEventListener("click", () => copyText($("snippetCode").textContent, "Snippet"));
+
+    $("btnPing").addEventListener("click", doPing);
+    $("btnLoad").addEventListener("click", applyLoad);
+    $("btnUnload").addEventListener("click", doUnload);
+    $("btnCancel").addEventListener("click", doCancel);
+    $("btnRefreshModels").addEventListener("click", async () => {
+      await fetchModels();
+      await fetchBudget();
+    });
+
+    $("modelSelect").addEventListener("change", () => { setDirty(true); fetchBudget(); });
+    $("customModelPath").addEventListener("input", () => setDirty(true));
+    $("customModelPath").addEventListener("change", () => fetchBudget());
+
+    $("ctxSlider").addEventListener("input", (e) => {
+      updateCtxUI(Number(e.target.value));
+      setDirty(true);
+      fetchBudget();
+    });
+    document.querySelectorAll("#ctxTicks button").forEach((b) => {
+      b.addEventListener("click", () => {
+        updateCtxUI(Number(b.dataset.idx));
+        setDirty(true);
+        fetchBudget();
+      });
+    });
+    $("btnAutoFit").addEventListener("click", async () => {
+      await fetchBudget();
+      if (state.budget && state.budget.recommended_max_ctx) {
+        updateCtxUI(ctxToIdx(state.budget.recommended_max_ctx));
+        setDirty(true);
+        await fetchBudget();
+        toast(`Auto-fit: ${state.budget.recommended_max_ctx.toLocaleString()} tok`);
+      }
+    });
+
+    document.querySelectorAll("#thinkingPads .pad").forEach((b) => {
+      b.addEventListener("click", () => {
+        updateThinkingUI(b.dataset.mode);
+        setDirty(true);
+      });
+    });
+
+    ["inpTemp", "inpTopP", "inpRep", "chkBlockTools", "inpMaxTokens"].forEach((id) => {
+      $(id).addEventListener("change", () => { setDirty(true); updateMaxTokIndicator(); });
+    });
+    $("chkOverrideMaxTok").addEventListener("change", () => { setDirty(true); updateMaxTokIndicator(); });
+
+    $("consoleForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = $("consoleIn");
+      const val = inp.value;
+      inp.value = "";
+      await runConsoleCommand(val);
+    });
+  }
+
+  async function boot() {
+    wire();
+    await Promise.all([fetchSystem(), fetchModels()]);
+    await refreshAll();
+    await fetchBudget();
+    state.pollTimer = setInterval(refreshAll, 2000);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

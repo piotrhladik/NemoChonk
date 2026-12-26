@@ -1,0 +1,1425 @@
+{
+  "total_passed": 90,
+  "total_tasks": 100,
+  "domains": {
+    "math": {
+      "passed": 27,
+      "total": 35
+    },
+    "code": {
+      "passed": 35,
+      "total": 35
+    },
+    "en": {
+      "passed": 14,
+      "total": 15
+    },
+    "pl": {
+      "passed": 14,
+      "total": 15
+    }
+  },
+  "elapsed_s": 56.73,
+  "results": [
+    {
+      "id": "m01",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.495,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 30,
+        "total_tokens": 31
+      },
+      "note": "",
+      "response": "437"
+    },
+    {
+      "id": "m02",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.238,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 33,
+        "total_tokens": 34
+      },
+      "note": "",
+      "response": "55"
+    },
+    {
+      "id": "m03",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.244,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 33,
+        "total_tokens": 35
+      },
+      "note": "",
+      "response": "1023"
+    },
+    {
+      "id": "m04",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.311,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 37,
+        "total_tokens": 38
+      },
+      "note": "",
+      "response": "17"
+    },
+    {
+      "id": "m05",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.274,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 35,
+        "total_tokens": 36
+      },
+      "note": "",
+      "response": "210"
+    },
+    {
+      "id": "m06",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.474,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 31,
+        "total_tokens": 32
+      },
+      "note": "",
+      "response": "36"
+    },
+    {
+      "id": "m07",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.359,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 40,
+        "total_tokens": 41
+      },
+      "note": "",
+      "response": "42"
+    },
+    {
+      "id": "m08",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.334,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 40,
+        "total_tokens": 41
+      },
+      "note": "",
+      "response": "36"
+    },
+    {
+      "id": "m09",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.289,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 36,
+        "total_tokens": 37
+      },
+      "note": "",
+      "response": "42"
+    },
+    {
+      "id": "m10",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.331,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 39,
+        "total_tokens": 40
+      },
+      "note": "",
+      "response": "46"
+    },
+    {
+      "id": "m11",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.326,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 39,
+        "total_tokens": 40
+      },
+      "note": "",
+      "response": "88"
+    },
+    {
+      "id": "m12",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.219,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 32,
+        "total_tokens": 33
+      },
+      "note": "",
+      "response": "29"
+    },
+    {
+      "id": "m13",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.247,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 34,
+        "total_tokens": 35
+      },
+      "note": "",
+      "response": "81"
+    },
+    {
+      "id": "m14",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.21,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 32,
+        "total_tokens": 33
+      },
+      "note": "",
+      "response": "13"
+    },
+    {
+      "id": "m15",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.461,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 31,
+        "total_tokens": 32
+      },
+      "note": "",
+      "response": "45"
+    },
+    {
+      "id": "m16",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.424,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 46,
+        "total_tokens": 47
+      },
+      "note": "",
+      "response": "72"
+    },
+    {
+      "id": "m17",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.297,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 38,
+        "total_tokens": 39
+      },
+      "note": "",
+      "response": "720"
+    },
+    {
+      "id": "m18",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.255,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 33,
+        "total_tokens": 34
+      },
+      "note": "",
+      "response": "25"
+    },
+    {
+      "id": "m19",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.329,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 41,
+        "total_tokens": 42
+      },
+      "note": "",
+      "response": "60"
+    },
+    {
+      "id": "m20",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.473,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 48,
+        "total_tokens": 49
+      },
+      "note": "",
+      "response": "42"
+    },
+    {
+      "id": "m21",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.348,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 41,
+        "total_tokens": 42
+      },
+      "note": "",
+      "response": "11"
+    },
+    {
+      "id": "m22",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.348,
+      "usage": {
+        "completion_tokens": 6,
+        "prompt_tokens": 36,
+        "total_tokens": 42
+      },
+      "note": "",
+      "response": "2^6 = 64"
+    },
+    {
+      "id": "m23",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.473,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 30,
+        "total_tokens": 32
+      },
+      "note": "",
+      "response": "9999"
+    },
+    {
+      "id": "m24",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.597,
+      "usage": {
+        "completion_tokens": 12,
+        "prompt_tokens": 44,
+        "total_tokens": 56
+      },
+      "note": "",
+      "response": "(19 - 3*5)/2 = 4"
+    },
+    {
+      "id": "m25",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.265,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 34,
+        "total_tokens": 35
+      },
+      "note": "",
+      "response": "2"
+    },
+    {
+      "id": "m26",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.248,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 33,
+        "total_tokens": 34
+      },
+      "note": "",
+      "response": "84"
+    },
+    {
+      "id": "m27",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.441,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 30,
+        "total_tokens": 31
+      },
+      "note": "",
+      "response": "512"
+    },
+    {
+      "id": "m28",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.476,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 31,
+        "total_tokens": 32
+      },
+      "note": "",
+      "response": "12"
+    },
+    {
+      "id": "m29",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.417,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 48,
+        "total_tokens": 49
+      },
+      "note": "",
+      "response": "YES"
+    },
+    {
+      "id": "m30",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.462,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 50,
+        "total_tokens": 51
+      },
+      "note": "",
+      "response": "5"
+    },
+    {
+      "id": "m31",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.311,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 36,
+        "total_tokens": 37
+      },
+      "note": "",
+      "response": "40"
+    },
+    {
+      "id": "m32",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.274,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 36,
+        "total_tokens": 37
+      },
+      "note": "",
+      "response": "6"
+    },
+    {
+      "id": "m33",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.408,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 45,
+        "total_tokens": 46
+      },
+      "note": "",
+      "response": "90"
+    },
+    {
+      "id": "m34",
+      "domain": "math",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.452,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 30,
+        "total_tokens": 31
+      },
+      "note": "",
+      "response": "143"
+    },
+    {
+      "id": "m35",
+      "domain": "math",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.274,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 36,
+        "total_tokens": 37
+      },
+      "note": "",
+      "response": "11"
+    },
+    {
+      "id": "c01",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.448,
+      "usage": {
+        "completion_tokens": 14,
+        "prompt_tokens": 35,
+        "total_tokens": 49
+      },
+      "note": "",
+      "response": "```python\ndef square(n):\n    return n * n\n```"
+    },
+    {
+      "id": "c02",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.608,
+      "usage": {
+        "completion_tokens": 20,
+        "prompt_tokens": 41,
+        "total_tokens": 61
+      },
+      "note": "",
+      "response": "```python\ndef is_even(n):\n    return n % 2 == 0\n```"
+    },
+    {
+      "id": "c03",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.749,
+      "usage": {
+        "completion_tokens": 23,
+        "prompt_tokens": 44,
+        "total_tokens": 67
+      },
+      "note": "",
+      "response": "```python\ndef clamp(x, lo, hi):\n    return max(lo, min(x, hi))\n```"
+    },
+    {
+      "id": "c04",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.521,
+      "usage": {
+        "completion_tokens": 16,
+        "prompt_tokens": 36,
+        "total_tokens": 52
+      },
+      "note": "",
+      "response": "```python\ndef reverse_str(s):\n    return s[::-1]\n```"
+    },
+    {
+      "id": "c05",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.811,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 45,
+        "total_tokens": 75
+      },
+      "note": "",
+      "response": "```python\ndef count_vowels(s):\n    return sum(1 for char in s if char.lower() in \"aeiou\")\n```"
+    },
+    {
+      "id": "c06",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.803,
+      "usage": {
+        "completion_tokens": 36,
+        "prompt_tokens": 39,
+        "total_tokens": 75
+      },
+      "note": "",
+      "response": "```python\ndef factorial(n):\n    result = 1\n    for i in range(2, n + 1):\n        result *= i\n    return result\n```"
+    },
+    {
+      "id": "c07",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.734,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 38,
+        "total_tokens": 68
+      },
+      "note": "",
+      "response": "```python\ndef is_palindrome(s):\n    cleaned = ''.join(s.lower().split())\n    return cleaned == cleaned[::-1]\n```"
+    },
+    {
+      "id": "c08",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.72,
+      "usage": {
+        "completion_tokens": 29,
+        "prompt_tokens": 38,
+        "total_tokens": 67
+      },
+      "note": "",
+      "response": "```python\ndef gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return a\n```"
+    },
+    {
+      "id": "c09",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.891,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 39,
+        "total_tokens": 82
+      },
+      "note": "",
+      "response": "```python\ndef flatten_one(lst):\n    result = []\n    for item in lst:\n        if isinstance(item, list):\n            result.extend(item)\n        else:\n            result.append(item)\n    return result\n```"
+    },
+    {
+      "id": "c10",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.454,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 36,
+        "total_tokens": 51
+      },
+      "note": "",
+      "response": "```python\ndef unique_sorted(nums):\n    return sorted(set(nums))\n```"
+    },
+    {
+      "id": "c11",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.44,
+      "usage": {
+        "completion_tokens": 74,
+        "prompt_tokens": 38,
+        "total_tokens": 112
+      },
+      "note": "",
+      "response": "```python\ndef is_prime(n):\n    if n < 2:\n        return False\n    if n % 2 == 0:\n        return n == 2\n    i = 3\n    while i * i <= n:\n        if n % i == 0:\n            return False\n        i += 2\n    return True\n```"
+    },
+    {
+      "id": "c12",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.62,
+      "usage": {
+        "completion_tokens": 22,
+        "prompt_tokens": 40,
+        "total_tokens": 62
+      },
+      "note": "",
+      "response": "```python\ndef sum_digits(n):\n    return sum(int(d) for d in str(abs(n)))\n```"
+    },
+    {
+      "id": "c13",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.677,
+      "usage": {
+        "completion_tokens": 89,
+        "prompt_tokens": 42,
+        "total_tokens": 131
+      },
+      "note": "",
+      "response": "```python\ndef merge_sorted(a, b):\n    i = j = 0\n    merged = []\n\n    while i < len(a) and j < len(b):\n        if a[i] <= b[j]:\n            merged.append(a[i])\n            i += 1\n        else:\n            merged.append(b[j])\n            j += 1\n\n    merged.extend(a[i:])\n    merged.extend(b[j:])\n\n    return merged\n```"
+    },
+    {
+      "id": "c14",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.021,
+      "usage": {
+        "completion_tokens": 49,
+        "prompt_tokens": 39,
+        "total_tokens": 88
+      },
+      "note": "",
+      "response": "```python\ndef second_largest(nums):\n    unique_nums = set(nums)\n    if len(unique_nums) < 2:\n        return None\n    unique_nums = sorted(unique_nums, reverse=True)\n    return unique_nums[1]\n```"
+    },
+    {
+      "id": "c15",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.784,
+      "usage": {
+        "completion_tokens": 32,
+        "prompt_tokens": 41,
+        "total_tokens": 73
+      },
+      "note": "",
+      "response": "```python\ndef chunk_list(lst, size):\n    return [lst[i:i + size] for i in range(0, len(lst), size)]\n```"
+    },
+    {
+      "id": "c16",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.902,
+      "usage": {
+        "completion_tokens": 42,
+        "prompt_tokens": 40,
+        "total_tokens": 82
+      },
+      "note": "",
+      "response": "```python\ndef word_freq(s):\n    freq = {}\n    for word in s.lower().split():\n        freq[word] = freq.get(word, 0) + 1\n    return freq\n```"
+    },
+    {
+      "id": "c17",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.753,
+      "usage": {
+        "completion_tokens": 26,
+        "prompt_tokens": 42,
+        "total_tokens": 68
+      },
+      "note": "",
+      "response": "```python\ndef dot(a, b):\n    return sum(x * y for x, y in zip(a, b))\n```"
+    },
+    {
+      "id": "c18",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.643,
+      "usage": {
+        "completion_tokens": 21,
+        "prompt_tokens": 40,
+        "total_tokens": 61
+      },
+      "note": "",
+      "response": "```python\ndef transpose(m):\n    return [list(row) for row in zip(*m)]\n```"
+    },
+    {
+      "id": "c19",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.709,
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 39,
+        "total_tokens": 63
+      },
+      "note": "",
+      "response": "```python\ndef celsius_to_f(c):\n    return c * 9 / 5 + 32\n```"
+    },
+    {
+      "id": "c20",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.702,
+      "usage": {
+        "completion_tokens": 27,
+        "prompt_tokens": 39,
+        "total_tokens": 66
+      },
+      "note": "",
+      "response": "```python\ndef longest_word(s):\n    words = s.split()\n    return max(words, key=len) if words else \"\"\n```"
+    },
+    {
+      "id": "c21",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.551,
+      "usage": {
+        "completion_tokens": 72,
+        "prompt_tokens": 47,
+        "total_tokens": 119
+      },
+      "note": "",
+      "response": "```python\ndef caesar(s, shift):\n    result = []\n    for char in s:\n        if 'a' <= char <= 'z':\n            result.append(chr((ord(char) - ord('a') + shift) % 26 + ord('a')))\n        else:\n            result.append(char)\n    return ''.join(result)\n```"
+    },
+    {
+      "id": "c22",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.83,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 45,
+        "total_tokens": 75
+      },
+      "note": "",
+      "response": "```python\ndef anagram(a, b):\n    return sorted(a.replace(\" \", \"\").lower()) == sorted(b.replace(\" \", \"\").lower())\n```"
+    },
+    {
+      "id": "c23",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.768,
+      "usage": {
+        "completion_tokens": 88,
+        "prompt_tokens": 44,
+        "total_tokens": 132
+      },
+      "note": "",
+      "response": "```python\ndef binary_search(arr, target):\n    left, right = 0, len(arr) - 1\n\n    while left <= right:\n        mid = (left + right) // 2\n\n        if arr[mid] == target:\n            return mid\n        elif arr[mid] < target:\n            left = mid + 1\n        else:\n            right = mid - 1\n\n    return -1\n```"
+    },
+    {
+      "id": "c24",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.986,
+      "usage": {
+        "completion_tokens": 48,
+        "prompt_tokens": 42,
+        "total_tokens": 90
+      },
+      "note": "",
+      "response": "```python\ndef dedup_preserve(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    {
+      "id": "c25",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.188,
+      "usage": {
+        "completion_tokens": 57,
+        "prompt_tokens": 40,
+        "total_tokens": 97
+      },
+      "note": "",
+      "response": "```python\ndef median(nums):\n    nums = sorted(nums)\n    n = len(nums)\n    mid = n // 2\n    if n % 2:\n        return nums[mid]\n    return (nums[mid - 1] + nums[mid]) / 2\n```"
+    },
+    {
+      "id": "c26",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.281,
+      "usage": {
+        "completion_tokens": 64,
+        "prompt_tokens": 42,
+        "total_tokens": 106
+      },
+      "note": "",
+      "response": "```python\ndef balanced_parens(s):\n    balance = 0\n    for char in s:\n        if char == '(':\n            balance += 1\n        elif char == ')':\n            balance -= 1\n            if balance < 0:\n                return False\n    return balance == 0\n```"
+    },
+    {
+      "id": "c27",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.263,
+      "usage": {
+        "completion_tokens": 64,
+        "prompt_tokens": 40,
+        "total_tokens": 104
+      },
+      "note": "",
+      "response": "```python\ndef collatz_steps(n):\n    steps = 0\n    while n != 1:\n        if n % 2 == 0:\n            n //= 2\n        else:\n            n = 3 * n + 1\n        steps += 1\n    return steps\n```"
+    },
+    {
+      "id": "c28",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 2.024,
+      "usage": {
+        "completion_tokens": 92,
+        "prompt_tokens": 50,
+        "total_tokens": 142
+      },
+      "note": "",
+      "response": "```python\ndef rle_encode(s):\n    result = []\n    count = 1\n    for i in range(1, len(s)):\n        if s[i] == s[i - 1]:\n            count += 1\n        else:\n            result.append(s[i - 1] + str(count))\n            count = 1\n    if s:\n        result.append(s[-1] + str(count))\n    return ''.join(result)\n```"
+    },
+    {
+      "id": "c29",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.791,
+      "usage": {
+        "completion_tokens": 40,
+        "prompt_tokens": 37,
+        "total_tokens": 77
+      },
+      "note": "",
+      "response": "```python\ndef prefix_sums(nums):\n    result = []\n    total = 0\n    for num in nums:\n        total += num\n        result.append(total)\n    return result\n```"
+    },
+    {
+      "id": "c30",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.865,
+      "usage": {
+        "completion_tokens": 38,
+        "prompt_tokens": 40,
+        "total_tokens": 78
+      },
+      "note": "",
+      "response": "```python\ndef rotate_left(lst, k):\n    if not lst:\n        return lst\n    k = k % len(lst)\n    return lst[k:] + lst[:k]\n```"
+    },
+    {
+      "id": "c31",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.621,
+      "usage": {
+        "completion_tokens": 18,
+        "prompt_tokens": 44,
+        "total_tokens": 62
+      },
+      "note": "",
+      "response": "```python\ndef count_bits(n):\n    return bin(n).count('1')\n```"
+    },
+    {
+      "id": "c32",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.839,
+      "usage": {
+        "completion_tokens": 40,
+        "prompt_tokens": 40,
+        "total_tokens": 80
+      },
+      "note": "",
+      "response": "```python\ndef interleave(a, b):\n    result = []\n    for x, y in zip(a, b):\n        result.append(x)\n        result.append(y)\n    return result\n```"
+    },
+    {
+      "id": "c33",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.764,
+      "usage": {
+        "completion_tokens": 28,
+        "prompt_tokens": 43,
+        "total_tokens": 71
+      },
+      "note": "",
+      "response": "```python\ndef safe_div(a, b):\n    if b == 0:\n        return None\n    return a / b\n```"
+    },
+    {
+      "id": "c34",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.891,
+      "usage": {
+        "completion_tokens": 36,
+        "prompt_tokens": 46,
+        "total_tokens": 82
+      },
+      "note": "",
+      "response": "```python\nimport re\n\ndef camel_to_snake(s):\n    return re.sub(r'(?<!^)(?=[A-Z])', '_', s).lower()\n```"
+    },
+    {
+      "id": "c35",
+      "domain": "code",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 1.172,
+      "usage": {
+        "completion_tokens": 59,
+        "prompt_tokens": 43,
+        "total_tokens": 102
+      },
+      "note": "",
+      "response": "```python\ndef max_subarray_sum(nums):\n    max_sum = current_sum = nums[0]\n    for num in nums[1:]:\n        current_sum = max(num, current_sum + num)\n        max_sum = max(max_sum, current_sum)\n    return max_sum\n```"
+    },
+    {
+      "id": "e01",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.439,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 31,
+        "total_tokens": 32
+      },
+      "note": "",
+      "response": "Au"
+    },
+    {
+      "id": "e02",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.208,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 32,
+        "total_tokens": 34
+      },
+      "note": "",
+      "response": "Mercury"
+    },
+    {
+      "id": "e03",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.458,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 31,
+        "total_tokens": 34
+      },
+      "note": "",
+      "response": "George Orwell"
+    },
+    {
+      "id": "e04",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.205,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 32,
+        "total_tokens": 34
+      },
+      "note": "",
+      "response": "Pacific Ocean"
+    },
+    {
+      "id": "e05",
+      "domain": "en",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.426,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 30,
+        "total_tokens": 31
+      },
+      "note": "",
+      "response": "6"
+    },
+    {
+      "id": "e06",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.31,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 37,
+        "total_tokens": 40
+      },
+      "note": "",
+      "response": "Nitrogen"
+    },
+    {
+      "id": "e07",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.26,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 36,
+        "total_tokens": 37
+      },
+      "note": "",
+      "response": "100"
+    },
+    {
+      "id": "e08",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.231,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 34,
+        "total_tokens": 35
+      },
+      "note": "",
+      "response": "404"
+    },
+    {
+      "id": "e09",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.476,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 31,
+        "total_tokens": 33
+      },
+      "note": "",
+      "response": "Tokyo"
+    },
+    {
+      "id": "e10",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.218,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 34,
+        "total_tokens": 35
+      },
+      "note": "",
+      "response": "Rust"
+    },
+    {
+      "id": "e11",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.44,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 30,
+        "total_tokens": 32
+      },
+      "note": "",
+      "response": "OKAY"
+    },
+    {
+      "id": "e12",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.424,
+      "usage": {
+        "completion_tokens": 5,
+        "prompt_tokens": 27,
+        "total_tokens": 32
+      },
+      "note": "",
+      "response": "Red, Blue, Yellow"
+    },
+    {
+      "id": "e13",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.346,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 41,
+        "total_tokens": 43
+      },
+      "note": "",
+      "response": "300000"
+    },
+    {
+      "id": "e14",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.201,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 32,
+        "total_tokens": 33
+      },
+      "note": "",
+      "response": "Heart"
+    },
+    {
+      "id": "e15",
+      "domain": "en",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.198,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 32,
+        "total_tokens": 33
+      },
+      "note": "",
+      "response": "12"
+    },
+    {
+      "id": "p01",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.357,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 39,
+        "total_tokens": 40
+      },
+      "note": "",
+      "response": "Fe"
+    },
+    {
+      "id": "p02",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.413,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 45,
+        "total_tokens": 48
+      },
+      "note": "",
+      "response": "Wisła"
+    },
+    {
+      "id": "p03",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.418,
+      "usage": {
+        "completion_tokens": 5,
+        "prompt_tokens": 45,
+        "total_tokens": 50
+      },
+      "note": "",
+      "response": "Bolesław Prus"
+    },
+    {
+      "id": "p04",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.245,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 35,
+        "total_tokens": 36
+      },
+      "note": "",
+      "response": "16"
+    },
+    {
+      "id": "p05",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.295,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 38,
+        "total_tokens": 39
+      },
+      "note": "",
+      "response": "Berlin"
+    },
+    {
+      "id": "p06",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.43,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 47,
+        "total_tokens": 50
+      },
+      "note": "",
+      "response": "Jowisz"
+    },
+    {
+      "id": "p07",
+      "domain": "pl",
+      "ok": false,
+      "finish": "stop",
+      "latency_s": 0.322,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 42,
+        "total_tokens": 43
+      },
+      "note": "",
+      "response": "120"
+    },
+    {
+      "id": "p08",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.293,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 39,
+        "total_tokens": 40
+      },
+      "note": "",
+      "response": "O"
+    },
+    {
+      "id": "p09",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.293,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 39,
+        "total_tokens": 41
+      },
+      "note": "",
+      "response": "1410"
+    },
+    {
+      "id": "p10",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.371,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 43,
+        "total_tokens": 45
+      },
+      "note": "",
+      "response": "Rysy"
+    },
+    {
+      "id": "p11",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.467,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 31,
+        "total_tokens": 33
+      },
+      "note": "",
+      "response": "TAK"
+    },
+    {
+      "id": "p12",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.303,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 39,
+        "total_tokens": 42
+      },
+      "note": "",
+      "response": "Czechy"
+    },
+    {
+      "id": "p13",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.28,
+      "usage": {
+        "completion_tokens": 1,
+        "prompt_tokens": 38,
+        "total_tokens": 39
+      },
+      "note": "",
+      "response": "366"
+    },
+    {
+      "id": "p14",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.304,
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 40,
+        "total_tokens": 43
+      },
+      "note": "",
+      "response": "Zielony."
+    },
+    {
+      "id": "p15",
+      "domain": "pl",
+      "ok": true,
+      "finish": "stop",
+      "latency_s": 0.297,
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 39,
+        "total_tokens": 41
+      },
+      "note": "",
+      "response": "Rzym"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+*.stdout -text
+*.stderr -text
+docs/sprint/*.html -text
+*.bin binary
