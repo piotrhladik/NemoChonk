@@ -14,6 +14,10 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 #[path="hybrid.rs"]
 mod hybrid;
+#[path = "stream_prefill.rs"]
+mod stream_prefill;
+#[path = "pair_prefill.rs"]
+mod pair_prefill;
 
 const DIM: i32 = 3072;
 const DENSE_INTER: i32 = 12288;
@@ -155,6 +159,7 @@ pub struct LoadedModel {
     pub mb: MappedMailbox,
     pub step_params: MappedStepParams,
     chunk_graphs: Vec<(HipGraph, u32, u32)>,
+    window: Option<stream_prefill::Window>,
     chunk_enabled: bool,
     long_graphs: Vec<(HipGraph, u32, u32)>,
     context: DeviceBuf,
@@ -265,6 +270,7 @@ impl LoadedModel {
             && weights.header.version == 2
             && weights.header.hot_per_layer == 157
             && col_tiled_cold;
+        let window = if chunk_enabled { stream_prefill::Window::new(&weights,max_ctx)? } else {None};
         let width = if chunk_enabled { 32 } else { 1 };
         let mb = MappedMailbox::many(width)?;
         let step_params = MappedStepParams::alloc()?;
@@ -333,6 +339,7 @@ impl LoadedModel {
             mb,
             step_params,
             chunk_graphs: Vec::new(),
+            window,
             chunk_enabled,
             long_graphs: Vec::new(),
             context: DeviceBuf::alloc(if chunk_enabled { 136 } else { 8 })?,
@@ -398,6 +405,7 @@ impl LoadedModel {
         self.graph_segs.clear();
         self.long_graphs.clear();
         self.chunk_graphs.clear();
+        if let Some(win) = &mut self.window {win.graphs.clear(); win.mqa_graphs.clear();}
         self.w2_graph = None;
         self.snapshot.clear();
         if self.sparse != sparse {
@@ -1601,15 +1609,16 @@ impl LoadedModel {
     /// Captures the full 44-layer decode step (short and DSA variants) into `n_segments` static HIP
     /// graphs with Shortcut MoE async mailbox dispatch/wait kernels baked in.
     pub fn capture_graphs(&mut self, n_segments: usize) -> Result<(), EngineError> {
+        if let Some(win) = &mut self.window {win.graphs.clear(); win.mqa_graphs.clear();}
         self.graph_segs.clear();
         self.long_graphs.clear();
         self.chunk_graphs.clear();
         if n_segments == 0 {
             return Ok(());
         }
-        self.capture_variant(n_segments, false, false)?;
+        self.capture_variant(n_segments, false, false, false)?;
         if self.max_ctx > 2048 {
-            self.capture_variant(n_segments, true, false)?;
+            self.capture_variant(n_segments, true, false, false)?;
         }
         Ok(())
     }
@@ -1624,7 +1633,7 @@ impl LoadedModel {
             && self.snapshot.is_empty()
         {
             self.chunk_graphs.clear();
-            self.capture_variant(n_segments, true, true)?;
+            self.capture_variant(n_segments, true, true, false)?;
         }
         Ok(())
     }
@@ -1634,6 +1643,7 @@ impl LoadedModel {
         n_segments: usize,
         long: bool,
         batch: bool,
+        window: bool,
     ) -> Result<(), EngineError> {
         let n_seg = n_segments.clamp(1, 44);
         let active_layers: Vec<usize> = (0..72)
@@ -1781,19 +1791,24 @@ impl LoadedModel {
                         false,
                         &self.stream,
                     )?;
-                    router_topk10_cpu_dispatch(
+                    let mailbox = if window {
+                        self.window.as_mut().unwrap().mailbox()
+                    } else {
+                        self.mb.dev_ptr()
+                    };
+                    crate::ffi::check(unsafe { crate::ffi::nce_router_topk10_cpu_dispatch(
                         self.moe_gate_logits.as_f32(),
                         rbias.as_f32(),
                         self.weights.expert_to_slot_gpu[mp].as_ptr() as *const i16,
                         self.moe_z.as_f32(),
-                        &self.mb,
+                        mailbox,
                         mp as u32,
                         cur_seq,
                         self.moe_hot_slots.as_mut_ptr() as *mut i32,
                         self.moe_hot_weights.as_mut_f32(),
                         self.moe_hot_count.as_mut_ptr() as *mut u32,
-                        &self.stream,
-                    )?;
+                        self.stream.raw(),
+                    ) })?;
                 }
 
                 let ar = self.weights.get(&format!(
@@ -1944,7 +1959,12 @@ impl LoadedModel {
                         onw.as_f32(),
                         self.gdp_states[gs].as_mut_f32(),
                         self.gdp_y.as_mut_f32(),
-                        if self.hybrid.is_none() && self.fast && self.sparse && is_gdp_moe {
+                        if !window
+                            && self.hybrid.is_none()
+                            && self.fast
+                            && self.sparse
+                            && is_gdp_moe
+                        {
                             let bank = &self.weights.hot_banks[active_mp];
                             Some([
                                 bank.w1p.as_ptr(),
@@ -2208,15 +2228,26 @@ impl LoadedModel {
                         &self.stream,
                     )?;
 
-                    self.hot(
-                        active_mp,
-                        if self.hybrid.is_none() && self.fast && self.sparse && is_gdp_moe {
-                            2
-                        } else {
-                            0
-                        },
-                        cur_seq,
-                    )?;
+                    if window {
+                        // Pause before expert normalization. Window-wide WMMA passes
+                        // compute both hot MXFP4 and cold FWHT64 residuals in router order.
+                        self.window
+                            .as_mut()
+                            .unwrap()
+                            .graphs
+                            .push(HipGraph::end_and_instantiate(&self.stream)?);
+                        HipGraph::begin_capture(&self.stream)?;
+                    } else {
+                        self.hot(
+                            active_mp,
+                            if self.hybrid.is_none() && self.fast && self.sparse && is_gdp_moe {
+                                2
+                            } else {
+                                0
+                            },
+                            cur_seq,
+                        )?;
+                    }
                     rmsnorm_inplace(
                         self.moe_y_hot.as_mut_f32(),
                         lnorm.as_f32(),
@@ -2266,6 +2297,11 @@ impl LoadedModel {
 
             drop(guard);
             if is_last {
+                if window {
+                    self.window.as_mut().unwrap().graphs.push(
+                        HipGraph::end_and_instantiate(&self.stream)?);
+                    HipGraph::begin_capture(&self.stream)?;
+                }
                 let rl = self.weights.get("wide_residual_readout.read_logit")?;
                 let nw = self.weights.get("norm.weight")?;
                 let lm = self.weights.get("output.weight")?;
@@ -2309,6 +2345,10 @@ impl LoadedModel {
             }
 
             let graph = HipGraph::end_and_instantiate(&self.stream)?;
+            if window {
+                self.window.as_mut().unwrap().graphs.push(graph);
+                continue;
+            }
             let seg_end_seq = moe_seq;
             let dst = if batch {
                 &mut self.chunk_graphs
@@ -2323,6 +2363,16 @@ impl LoadedModel {
     }
 
     /// Process a full causal chunk, or a short tail using the decode graph.
+    pub fn has_prefill_graph(&self) -> bool {
+        !self.chunk_graphs.is_empty()
+    }
+
+    pub fn has_window(&self) -> bool {
+        self.window
+            .as_ref()
+            .is_some_and(|w| !w.graphs.is_empty())
+    }
+
     pub fn prefill_chunk(&mut self, ids: &[u32], pos: usize) -> Result<u32, EngineError> {
         if ids.is_empty()
             || ids.len() > 32

@@ -60,6 +60,10 @@ extern "C" {
     fn nce_stream_create(out_stream: *mut *mut u8) -> i32;
     fn nce_stream_destroy(stream: *mut u8) -> i32;
     fn nce_stream_sync(stream: *mut u8) -> i32;
+    fn nce_event_create(out_event: *mut *mut u8) -> i32;
+    fn nce_event_destroy(event: *mut u8) -> i32;
+    fn nce_event_record(event: *mut u8, stream: *mut u8) -> i32;
+    fn nce_stream_wait_event(stream: *mut u8, event: *mut u8) -> i32;
     fn nce_last_error(buf: *mut u8, buf_len: i32) -> i32;
     fn nce_alloc_mapped_buf(bytes: u64, out_host: *mut *mut u8, out_dev: *mut *mut u8) -> i32;
     fn nce_free_mapped_buf(host_ptr: *mut u8) -> i32;
@@ -213,7 +217,7 @@ extern "C" {
         n_selected: i32,
         stream: *mut u8,
     ) -> i32;
-    fn nce_router_topk10_cpu_dispatch(
+    pub(crate) fn nce_router_topk10_cpu_dispatch(
         gate_logits: *const f32,
         router_biases: *const f32,
         expert_to_slot: *const i16,
@@ -519,6 +523,38 @@ impl HipStream {
     }
     pub fn sync(&self) -> Result<(), EngineError> {
         check(unsafe { nce_stream_sync(self.ptr) })
+    }
+    pub fn wait_event(&self, ev: &HipEvent) -> Result<(), EngineError> {
+        check(unsafe { nce_stream_wait_event(self.ptr, ev.ptr.as_ptr()) })
+    }
+}
+
+pub struct HipEvent {
+    ptr: NonNull<u8>,
+}
+unsafe impl Send for HipEvent {}
+unsafe impl Sync for HipEvent {}
+
+impl HipEvent {
+    pub fn new() -> Result<Self, EngineError> {
+        let mut p: *mut u8 = std::ptr::null_mut();
+        check(unsafe { nce_event_create(&mut p) })?;
+        let ptr = NonNull::new(p).ok_or_else(|| EngineError::Hip {
+            code: -1,
+            message: "hipEventCreateWithFlags returned null".into(),
+        })?;
+        Ok(Self { ptr })
+    }
+    pub fn record(&self, stream: &HipStream) -> Result<(), EngineError> {
+        check(unsafe { nce_event_record(self.ptr.as_ptr(), stream.ptr) })
+    }
+}
+
+impl Drop for HipEvent {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = nce_event_destroy(self.ptr.as_ptr());
+        }
     }
 }
 

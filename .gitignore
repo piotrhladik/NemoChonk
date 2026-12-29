@@ -27,6 +27,9 @@ AGENT_RELAY.md
 AGENTS.md
 ANTIGRAVITY_PROMPT.md
 HANDOFF_STATE.md
+HANDOFF.md
+PLANS.md
+/skills-lock.json
 .agents/
 docs/sprint/prior-prompt.md
 docs/hybrid/previous-prompt.md

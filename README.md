@@ -109,6 +109,19 @@ Check for an HTTP success, a nonempty answer and token counts. Wording and speed
 - **Out of memory**. Close other GPU applications. Try `.\run.bat -MaxCtx 32768`. A VirtualLock warning means Windows may page the weights. A disk warning after packing concerns space for another build.
 - **Port busy**. Run `.\run.bat -Port 8081` and update your API URL.
 
+## Optional accelerated prefill on RDNA 3
+
+For long prompts on the tested RX 7900 XT, set the environment variable before launching the server. Use the same switch for `--chat` and `--prompt`. Keep the model and tokenizer from setup.
+
+```powershell
+$env:NCE_PAIR_JOBS = "1"
+.\target\release\nemochonk-cli.exe --model models\nemochonk-nano-95b-fwht64.nchonk --graph-segments 4 --max-ctx 131072 --serve
+```
+
+Look for `[prefill] window=true paired=true`. Each full 4096-token block shares expert weights between two consecutive windows. The engine selects smaller windows for the uncached remainder. The switch leaves single-token generation unchanged. To restore the original scheduler, stop the server, run `Remove-Item Env:NCE_PAIR_JOBS` in the same shell and restart.
+
+[measured] On the 8192-token benchmark the same loaded model processed 938.48 tokens/s with single windows and 1090.31 tokens/s with paired windows (+16.2%). See [paired measurements and quality checks](docs/BENCHMARKS.md#paired-prefill-and-prefix-reuse) for the comparison, limitations and test commands. Use HIGH for tasks involving arithmetic. Even a short, deterministic answer can be wrong.
+
 ## How it works
 
 1. **Output-side `FWHT-64` on cold `w2` (`col-tiled`):** Rotating columns in the output domain lets us skip `82.5%-87.6%` exact `ReLU^2` zero neurons **with zero numerical error**, applying one `768`-dim inverse transform (`4,608` add/sub + `768` mul) per MoE layer.

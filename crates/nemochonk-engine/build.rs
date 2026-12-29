@@ -68,6 +68,9 @@ fn main() {
     let hip_hdr = manifest_dir.join("hip").join("engine_kernels.h");
     println!("cargo:rerun-if-changed={}", hip_src.display());
     println!("cargo:rerun-if-changed=hip/hybrid.hip");
+    println!("cargo:rerun-if-changed=hip/stream_prefill.hip");
+    println!("cargo:rerun-if-changed=hip/window_dense.hip");
+    println!("cargo:rerun-if-changed=hip/pair_prefill.hip");
     println!("cargo:rerun-if-changed={}", hip_hdr.display());
     println!("cargo:rerun-if-env-changed=NCE_OFFLOAD_ARCHES");
     println!("cargo:rerun-if-env-changed=HIP_PLATFORM");

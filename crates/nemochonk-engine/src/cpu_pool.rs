@@ -775,6 +775,9 @@ pub struct EngineCpuPool {
     h: Vec<f32>,
     nz: Vec<u16>,
     y_tmp: Vec<f32>,
+    chunk_scratch: Option<ChunkScratch>,
+    /// Host time inside prefill worker barriers. Overlaps GPU execution.
+    pub prefill_workers: std::time::Duration,
     pub record: bool,
     pub playback: bool,
     pub samples: Vec<[u16; LATENT_DIM]>,
@@ -847,6 +850,8 @@ impl EngineCpuPool {
             h: vec![0.0; INTER_DIM],
             nz: Vec::with_capacity(INTER_DIM),
             y_tmp: vec![0.0; LATENT_DIM],
+            chunk_scratch: None,
+            prefill_workers: std::time::Duration::ZERO,
             record: false,
             playback: false,
             samples: Vec::new(),
@@ -1055,6 +1060,12 @@ impl Drop for EngineCpuPool {
     }
 }
 
+struct ChunkScratch {
+    groups: Vec<Vec<usize>>,
+    active: Vec<usize>,
+    output: Vec<f32>,
+}
+
 // One worker owns all routes to an expert. The output rows are disjoint;
 // reduce in original router order only after all experts have finished.
 struct ColdChunk {
@@ -1118,10 +1129,11 @@ unsafe fn grouped_cold(work: &ColdChunk) {
             -1., 0., 1., 0., -1., 0., 1., 0., -1., 0., 1., 0., -1., 0., 1., 0.,
         )
     };
+    let mut nz = Vec::new();
+    let mut h = [0f32; INTER_DIM];
     while let Some(&expert) = work.active.get(work.jobs.fetch_add(1, Ordering::Relaxed)) {
         let w = *work.weights.add(expert);
         let routes = &work.groups[expert];
-        let mut h = [0f32; 4096];
         if routes.len() == 1 {
             let id = routes[0];
             let t = id / 10;
@@ -1138,7 +1150,8 @@ unsafe fn grouped_cold(work: &ColdChunk) {
                 true,
                 fwht64_lm,
             );
-            let mut nz = Vec::with_capacity(4096);
+            nz.clear();
+            nz.reserve(INTER_DIM);
             compact_nonzero_avx512(&h, &mut nz);
             for start in (0..768).step_by(192) {
                 avx512_col_tiled_w2_zeroskip_tile(
@@ -1238,13 +1251,20 @@ impl EngineCpuPool {
         last: u32,
         ptrs: &[Vec<crate::loader::ColdExpertPtrs>],
     ) {
-        let mut output = vec![0f32; 320 * 768];
+        // Retain every expert's route capacity across segments and requests.
+        // No weight pointer or mailbox reference survives a dispatch.
+        let mut scratch = self.chunk_scratch.take().unwrap_or_else(|| ChunkScratch {
+            groups: vec![Vec::new(); crate::ffi::NUM_EXPERTS],
+            active: Vec::with_capacity(32 * TOPK_EXPERTS),
+            output: vec![0.; 32 * TOPK_EXPERTS * LATENT_DIM],
+        });
+        let output = &mut scratch.output;
         let mut work = ColdChunk {
             q: [[0; 768]; 32],
             scale: [[0.; 24]; 32],
             bias: [[0.; 24]; 32],
-            groups: vec![Vec::new(); 512],
-            active: Vec::with_capacity(320),
+            groups: scratch.groups,
+            active: scratch.active,
             jobs: AtomicUsize::new(0),
             weights: std::ptr::null(),
             out: output.as_mut_ptr(),
@@ -1268,6 +1288,8 @@ impl EngineCpuPool {
                     }
                 }
                 quantize_act_i8_block32(&x, &mut work.q[t], &mut work.scale[t], &mut work.bias[t]);
+                let start = t * TOPK_EXPERTS * LATENT_DIM;
+                output[start..start + m.cold_count as usize * LATENT_DIM].fill(0.);
                 for j in 0..m.cold_count as usize {
                     let id = m.cold_ids[j] as usize;
                     if work.groups[id].is_empty() {
@@ -1279,12 +1301,13 @@ impl EngineCpuPool {
             work.active
                 .sort_unstable_by_key(|&id| std::cmp::Reverse(work.groups[id].len()));
             work.jobs.store(0, Ordering::Relaxed);
-            output.fill(0.);
             work.out = output.as_mut_ptr();
             self.shared
                 .w1p_ptr
                 .store(&work as *const _ as usize, Ordering::Relaxed);
+            let started = std::time::Instant::now();
             self.sync_epoch(4);
+            self.prefill_workers += started.elapsed();
             for t in 0..32 {
                 let m = mb.row(t);
                 let mut y = [0f32; 768];
@@ -1302,6 +1325,183 @@ impl EngineCpuPool {
                 m.ack_seq.store(seq, Ordering::Release);
             }
         }
+        scratch.groups = work.groups;
+        scratch.active = work.active;
+        self.chunk_scratch = Some(scratch);
+    }
+
+    /// Diagnostic replay of exact per-route raw FWHT64-LM cold outputs (before weighting/inverse FWHT).
+    /// Each `(expert_id, count)` group runs on the existing pinned 5-core `grouped_cold` kernel.
+    pub(crate) fn bench_raw_cold_groups(
+        &mut self,
+        groups: &[(usize, usize)],
+        layer_ptrs: &[crate::loader::ColdExpertPtrs],
+        q: &[[i8; 768]; 32],
+        scale: &[[f32; 24]; 32],
+        bias: &[[f32; 24]; 32],
+        out_sink: &mut [f32],
+    ) {
+        if groups.is_empty() {
+            return;
+        }
+        let mut scratch = self.chunk_scratch.take().unwrap_or_else(|| ChunkScratch {
+            groups: vec![Vec::new(); crate::ffi::NUM_EXPERTS],
+            active: Vec::with_capacity(32 * TOPK_EXPERTS),
+            output: vec![0.; 32 * TOPK_EXPERTS * LATENT_DIM],
+        });
+        let mut work = ColdChunk {
+            q: *q,
+            scale: *scale,
+            bias: *bias,
+            groups: scratch.groups,
+            active: scratch.active,
+            jobs: AtomicUsize::new(0),
+            weights: layer_ptrs.as_ptr(),
+            out: scratch.output.as_mut_ptr(),
+            fwht64_lm: self.shared.fwht64_lm,
+        };
+        let mut idx = 0usize;
+        while idx < groups.len() {
+            for &id in &work.active {
+                work.groups[id].clear();
+            }
+            work.active.clear();
+            let mut next_slot = 0usize;
+            while idx < groups.len() {
+                let (eid, cnt) = groups[idx];
+                if cnt == 0 || cnt > 32 {
+                    idx += 1;
+                    continue;
+                }
+                if next_slot + cnt > 32 * TOPK_EXPERTS {
+                    break;
+                }
+                work.active.push(eid);
+                for j in 0..cnt {
+                    work.groups[eid].push(next_slot + j);
+                }
+                next_slot += cnt;
+                idx += 1;
+            }
+            if work.active.is_empty() {
+                break;
+            }
+            scratch.output[..next_slot * LATENT_DIM].fill(0.0);
+            work.out = scratch.output.as_mut_ptr();
+            work.active
+                .sort_unstable_by_key(|&id| std::cmp::Reverse(work.groups[id].len()));
+            work.jobs.store(0, Ordering::Relaxed);
+            self.shared
+                .w1p_ptr
+                .store(&work as *const _ as usize, Ordering::Relaxed);
+            self.sync_epoch(4);
+            let copy_n = (next_slot * LATENT_DIM).min(out_sink.len());
+            out_sink[..copy_n].copy_from_slice(&scratch.output[..copy_n]);
+        }
+        scratch.groups = work.groups;
+        scratch.active = work.active;
+        self.chunk_scratch = Some(scratch);
+    }
+
+    /// Computes exact per-route raw FWHT64-LM cold outputs for rare routes (0 < count <= cutoff).
+    /// `inputs_f16` MUST already be FWHT64-rotated (as written by `router_topk10_win_kernel`).
+    /// Output order matches `route_eids` 1:1, before weighting and inverse FWHT64.
+    pub(crate) fn run_rare_routes_exact(
+        &mut self,
+        route_eids: &[usize],
+        inputs_f16: &[u16],
+        layer_ptrs: &[crate::loader::ColdExpertPtrs],
+        out_f32: &mut [f32],
+    ) {
+        let n_routes = route_eids.len();
+        if n_routes == 0 {
+            return;
+        }
+        debug_assert_eq!(inputs_f16.len(), n_routes * LATENT_DIM);
+        debug_assert_eq!(out_f32.len(), n_routes * LATENT_DIM);
+        // Group indices by expert id so each expert's weights are read once per batch.
+        let mut by_eid: Vec<(usize, Vec<usize>)> = Vec::new();
+        let mut idx_map = vec![usize::MAX; crate::ffi::NUM_EXPERTS];
+        for (ri, &eid) in route_eids.iter().enumerate() {
+            let slot = idx_map[eid];
+            if slot == usize::MAX {
+                idx_map[eid] = by_eid.len();
+                by_eid.push((eid, vec![ri]));
+            } else {
+                by_eid[slot].1.push(ri);
+            }
+        }
+        let mut scratch = self.chunk_scratch.take().unwrap_or_else(|| ChunkScratch {
+            groups: vec![Vec::new(); crate::ffi::NUM_EXPERTS],
+            active: Vec::with_capacity(32 * TOPK_EXPERTS),
+            output: vec![0.; 32 * TOPK_EXPERTS * LATENT_DIM],
+        });
+        let mut work = ColdChunk {
+            q: [[0; 768]; 32],
+            scale: [[0.; 24]; 32],
+            bias: [[0.; 24]; 32],
+            groups: scratch.groups,
+            active: scratch.active,
+            jobs: AtomicUsize::new(0),
+            weights: layer_ptrs.as_ptr(),
+            out: scratch.output.as_mut_ptr(),
+            fwht64_lm: self.shared.fwht64_lm,
+        };
+        let mut x_rot = [0f32; LATENT_DIM];
+        let mut g_idx = 0usize;
+        let mut g_off = 0usize;
+        let mut map_back = [(0usize, 0usize); 32]; // (t, original_route_index)
+        while g_idx < by_eid.len() {
+            for &id in &work.active {
+                work.groups[id].clear();
+            }
+            work.active.clear();
+            let mut next_t = 0usize;
+            while g_idx < by_eid.len() && next_t < 32 {
+                let (eid, ref members) = by_eid[g_idx];
+                let avail = 32 - next_t;
+                let take = (members.len() - g_off).min(avail);
+                work.active.push(eid);
+                for j in 0..take {
+                    let ri = members[g_off + j];
+                    let t = next_t + j;
+                    let src = &inputs_f16[ri * LATENT_DIM..(ri + 1) * LATENT_DIM];
+                    for k in 0..LATENT_DIM {
+                        x_rot[k] = f16_bits_to_f32(src[k]);
+                    }
+                    quantize_act_i8_block32(
+                        &x_rot,
+                        &mut work.q[t],
+                        &mut work.scale[t],
+                        &mut work.bias[t],
+                    );
+                    work.groups[eid].push(t * 10);
+                    scratch.output[t * 10 * LATENT_DIM..(t * 10 + 1) * LATENT_DIM].fill(0.0);
+                    map_back[t] = (t, ri);
+                }
+                next_t += take;
+                g_off += take;
+                if g_off >= members.len() {
+                    g_idx += 1;
+                    g_off = 0;
+                }
+            }
+            work.out = scratch.output.as_mut_ptr();
+            work.active
+                .sort_unstable_by_key(|&id| std::cmp::Reverse(work.groups[id].len()));
+            work.jobs.store(0, Ordering::Relaxed);
+            self.shared
+                .w1p_ptr
+                .store(&work as *const _ as usize, Ordering::Relaxed);
+            self.sync_epoch(4);
+            for &(t, ri) in &map_back[..next_t] {
+                let src = &scratch.output[t * 10 * LATENT_DIM..(t * 10 + 1) * LATENT_DIM];
+                out_f32[ri * LATENT_DIM..(ri + 1) * LATENT_DIM].copy_from_slice(src);
+            }
+        }
+        scratch.groups = work.groups;
+        scratch.active = work.active;
+        self.chunk_scratch = Some(scratch);
     }
 }
 

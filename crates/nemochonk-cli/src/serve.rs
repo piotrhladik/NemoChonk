@@ -2130,6 +2130,28 @@ pub fn split_think_and_tools(
     (reasoning_opt, content_opt, calls)
 }
 
+// Direct generation appends an empty THINK span which is absent from
+// assistant history. Save the last completed block before that suffix.
+// Never label a later GDP state with an earlier token offset.
+fn checkpoint_boundary(prompt: &[u32], pos: usize, next_width: usize) -> bool {
+    let end = if prompt.ends_with(&[THINK_ID, END_THINK_ID]) {
+        prompt.len() - 2
+    } else {
+        prompt.len()
+    };
+    pos >= 16 && pos <= end && (pos == end || next_width > end - pos)
+}
+
+#[test]
+fn direct_checkpoint_excludes_transient_suffix() {
+    let mut ids = vec![INST_ID; 5737];
+    ids.extend([THINK_ID, END_THINK_ID]);
+    assert!(checkpoint_boundary(&ids, 5728, 11));
+    assert!(!checkpoint_boundary(&ids, 4096, 1632));
+    assert!(!checkpoint_boundary(&ids, 5739, 0));
+    assert!(checkpoint_boundary(&ids[..5737], 5737, 0));
+}
+
 // The last token must be evaluated to recover logits.
 fn longest_checkpoint<T>(ckpts: &[(Vec<u32>, T)], prompt: &[u32]) -> Option<(usize, usize)> {
     ckpts
@@ -2185,10 +2207,10 @@ fn generate_blocking(
     let cached_tokens = pos;
     ckpts.retain(|(ids, _)| ids.len() <= pos && prompt_ids.starts_with(ids));
     let remaining = &prompt_ids[pos..];
-    let chunk_size = if chat_cfg.use_graph { 32 } else { 1 };
     let mut pre_done = 0usize;
     let pre_total = remaining.len();
-    for chunk in remaining.chunks(chunk_size) {
+    let mut rem_slice = remaining;
+    while !rem_slice.is_empty() {
         if telemetry.cancel_flag.load(Ordering::Acquire)
             || stream_tx.is_some_and(|tx| tx.is_closed())
         {
@@ -2203,13 +2225,22 @@ fn generate_blocking(
                 cached_tokens,
             ));
         }
-        greedy = if chat_cfg.use_graph {
-            model.prefill_chunk(chunk, pos)?
-        } else {
-            model.step_token(chunk[0], pos, false)?
-        };
-        pos += chunk.len();
-        pre_done += chunk.len();
+        let (top, step_len) = crate::prefill_step(model, rem_slice, pos, chat_cfg.use_graph)?;
+        greedy = top;
+        pos += step_len;
+        pre_done += step_len;
+        rem_slice = &rem_slice[step_len..];
+        let next_width = crate::prefill_width(
+            rem_slice.len(), chat_cfg.use_graph, model.has_window(), model.has_pair_window(),
+        );
+        if checkpoint_boundary(prompt_ids, pos, next_width) {
+            if let Ok(snap) = model.snapshot_gdp(pos) {
+                if ckpts.len() >= 4 {
+                    ckpts.remove(0);
+                }
+                ckpts.push((prompt_ids[..pos].to_vec(), snap));
+            }
+        }
         if let Some(tx) = stream_tx {
             if pre_total >= 64 && (pre_done % 32 == 0 || pre_done == pre_total) {
                 let el = t_pre.elapsed().as_secs_f64().max(1e-3);
@@ -2236,15 +2267,6 @@ fn generate_blocking(
         None
     };
     telemetry.ctx_used.store(pos, Ordering::Relaxed);
-
-    if pos >= 16 && prompt_ids.len() >= 2 {
-        if let Ok(snap) = model.snapshot_gdp(pos) {
-            if ckpts.len() >= 4 {
-                ckpts.remove(0);
-            }
-            ckpts.push((prompt_ids.to_vec(), snap));
-        }
-    }
 
     let mut rng = match seed {
         Some(s) => Rng::from_seed(s),
@@ -2770,6 +2792,7 @@ pub fn run_server(
                             .map_err(|e| e.to_string())?;
                         m.capture_prefill(graph_segments)
                             .map_err(|e| e.to_string())?;
+                        let _ = m.enable_window();
                         m.stream.sync().map_err(|e| e.to_string())?;
                     }
                     let name = Path::new(&model_path)

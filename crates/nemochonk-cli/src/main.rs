@@ -1,4 +1,5 @@
 mod chat;
+mod prefill_bench;
 mod serve;
 mod quality;
 mod inspect;
@@ -17,6 +18,54 @@ fn get_arg(args: &[String], flag: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
 }
 
+fn prefill_width(left: usize, graph: bool, window: bool, pair: bool) -> usize {
+    if !graph {
+        return left.min(1);
+    }
+    match left {
+        4096.. if window && pair => 4096,
+        2048.. if window => 2048,
+        // A 1K+ tail otherwise takes 32 to 63 full chunk replays.
+        1024.. if window && pair => left / 32 * 32,
+        _ => left.min(32),
+    }
+}
+
+/// Process one cancellable block of the uncached suffix.
+fn prefill_step(
+    model: &mut LoadedModel,
+    ids: &[u32],
+    pos: usize,
+    graph: bool,
+) -> Result<(u32, usize), EngineError> {
+    let n = prefill_width(ids.len(), graph, model.has_window(), model.has_pair_window());
+    let top = match n {
+        0 => return Err(EngineError::Invalid("empty prefill step".into())),
+        4096 => model.prefill_pair(&ids[..2048], &ids[2048..4096], pos)?,
+        1024..=2048 => model.prefill_window(&ids[..n], pos)?,
+        _ if graph => model.prefill_chunk(&ids[..n], pos)?,
+        _ => model.step_token(ids[0], pos, false)?,
+    };
+    Ok((top, n))
+}
+
+#[test]
+fn mixed_prefill_covers_uncached_suffix() {
+    let mut left = 6179;
+    for want in [4096, 2048, 32, 3] {
+        let n = prefill_width(left, true, true, true);
+        assert_eq!(n, want);
+        left -= n;
+    }
+    assert_eq!(left, 0);
+    assert_eq!(prefill_width(1643, true, true, true), 1632);
+    assert_eq!(prefill_width(1643, true, true, false), 32);
+    assert_eq!(prefill_width(512, true, true, true), 32);
+    assert_eq!(prefill_width(4096, true, true, false), 2048);
+    assert_eq!(prefill_width(4096, true, false, true), 32);
+    assert_eq!(prefill_width(4096, false, true, true), 1);
+}
+
 fn run_prompt(
     model: &mut LoadedModel,
     tok: &TekkenTokenizer,
@@ -33,13 +82,10 @@ fn run_prompt(
     }
     let mut pos = 0usize;
     let mut next = 0u32;
-    for &tid in &ids {
-        next = if use_graph {
-            model.step_token_graph(tid, pos, false)?
-        } else {
-            model.step_token(tid, pos, false)?
-        };
-        pos += 1;
+    while pos < ids.len() {
+        let (top, used) = prefill_step(model, &ids[pos..], pos, use_graph)?;
+        next = top;
+        pos += used;
     }
     if show_top5 {
         let top5 = model.topk_logits(5)?;
@@ -202,6 +248,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   --temp N --top-p N --repeat-penalty N --max-new N (chat default 4096)
   --model FILE --tokenizer FILE --max-ctx N --graph-segments N
   --no-batch                 Single-token prefill with graph decode
+  --bench-prefill            Measure fixed prompt lengths and check greedy parity
   --debug-sync               Synchronous reference path
   --chat-smoke               Check two Polish turns and replay their history
   --quality-ab DIR           Compare original cold MXFP4 and loaded production weights
@@ -338,7 +385,8 @@ For the hardware setup and diagnostic flags see README.md and docs/."
         return Err("reference generation requires --debug-sync and no --check-reference".into());
     }
     let batch = use_graph
-        && (chat_smoke || chat_mode || serve_mode || args.iter().any(|a| a == "--needle-4k"))
+        && (chat_smoke || chat_mode || serve_mode || args.iter().any(|a|
+            matches!(a.as_str(), "--needle-4k" | "--bench-prefill" | "--prompt")))
         && !args.iter().any(|a| a == "--no-batch" || a == "--dense-w2");
     let mut model = LoadedModel::load_prefill(Path::new(&model_path), max_ctx, batch)?;
     if let Some(root) = get_arg(&args, "--heldout-ppl") {
@@ -372,6 +420,14 @@ For the hardware setup and diagnostic flags see README.md and docs/."
         );
     }
 
+    if args.iter().any(|a| a == "--bench-prefill") {
+        return prefill_bench::run(&mut model, &tok, batch).map_err(Into::into);
+    }
+
+    if batch && (serve_mode || model.has_pair_window()) {
+        let enabled = model.enable_window()?;
+        println!("[prefill] window={enabled} paired={}", enabled && model.has_pair_window());
+    }
     if serve_mode {
         let host = get_arg(&args, "--host").unwrap_or_else(|| "127.0.0.1".into());
         let port: u16 = get_arg(&args, "--port")

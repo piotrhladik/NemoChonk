@@ -189,14 +189,11 @@ pub fn run_turn(
     let t_pre = Instant::now();
     let mut greedy = 0u32;
     let mut processed = 0;
-    for chunk in p_ids.chunks(if cfg.use_graph { 32 } else { 1 }) {
-        greedy = if cfg.use_graph {
-            model.prefill_chunk(chunk, *pos)?
-        } else {
-            model.step_token(chunk[0], *pos, false)?
-        };
-        *pos += chunk.len();
-        processed += chunk.len();
+    while processed < p_ids.len() {
+        let (top, used) = crate::prefill_step(model, &p_ids[processed..], *pos, cfg.use_graph)?;
+        greedy = top;
+        *pos += used;
+        processed += used;
         let i = processed - 1;
         if stream_stdout && p_ids.len() >= 256 && (i + 1) % 256 == 0 {
             let el = t_pre.elapsed().as_secs_f64();

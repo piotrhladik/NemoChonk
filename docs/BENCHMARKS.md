@@ -3,6 +3,61 @@
 Hardware: Windows 11 Pro | AMD Radeon RX 7900 XT (20 GB GDDR6, `gfx1100`, ROCm 7.1) | Ryzen 5 7500F (6C/12T, AVX-512F/BW/VNNI, F16C) | 32 GB DDR5-6000 | PCIe 4.0 x16.
 Default model: `models/nemochonk-nano-95b-fwht64.nchonk` (`36,005,498,649` B, `157` hot MXFP4 / `355` cold FWHT64-LM `g64`, `17,588,551,680` B RAM cold bank, `18,255,444,680` B `DeviceBuf` @ 131K).
 
+## Paired prefill and prefix reuse
+
+The optional paired path shares transfer and unpacking for common GPU experts across consecutive 2048-token windows. The router keeps each window's CPU/GPU assignments. GDP and attention still advance in causal order. A single 368 MiB allocation has two mutually exclusive layouts. Paired calls use 88 + 88 + 120 + 72 MiB. Single-window calls use 112 + 128 + 128 MiB. The public server, chat and prompt paths use the same Rust dispatcher. For a remaining 1024 to 2047 tokens, paired mode takes the largest multiple of 32 first.
+
+Run with the server stopped and the release environment from setup. This compares the two schedules in one process. The fixture contains text from `chat.rs`, so compare within a build. A different checkout or line ending can change the input. The first number in `top=X/Y` is a token ID and the second is the reference ID. Neither counts successful trials.
+
+```powershell
+$env:NCE_PAIR_JOBS = "1"
+.\target\release\nemochonk-cli.exe --model models\nemochonk-nano-95b-fwht64.nchonk --max-ctx 262144 --graph-segments 4 --bench-prefill
+```
+
+[measured] RX 7900 XT, FWHT64, capacity 262144. One run in the same process, single windows first, paired second. Decode covers 32 steps. There is no change to the K=1 kernel and these timings do not establish a decode gain.
+
+| Prompt | Schedule | Prefill tok/s | Decode tok/s |
+|---:|---|---:|---:|
+| 512 | 32-token chunks | 136.34 | 67.38 |
+| 2048 | Single | 688.06 | 60.80 |
+| 4096 | Paired at position 0 | 1104.26 | n/a |
+| 4096 | Paired at position 128 | 1091.20 | n/a |
+| 8192 | Single | 938.48 | 62.36 |
+| 8192 | Paired | 1090.31 | 64.34 |
+
+[measured] Paired 8192 prefill took 7.5134 seconds (+16.2% throughput). Both schedules used 19,464,480,288 bytes in tracked device buffers. Windows denied memory locking (1314). Buffer accounting does not prove physical residency. Each of the two 4096 comparisons and the 8192 comparison matched the initial prediction plus 32 greedy steps. Both 4096 rollbacks matched. The separate 256-token check returned token ID 4100 on both paths with maximum absolute logit difference 0.887834.
+
+### Local API checks
+
+With the paired server running at 128K on port 8080, run `py scripts/live_tool_roundtrip.py` and `py scripts/live_reasoning.py`. The latter returns nonzero on any strict answer, mode or cache failure. It never executes generated source.
+
+[measured] Tool round trip passed all four requests with 0, 82, 105 and 134 cached tokens. In a separate two-turn OFF test the second request reused 5728 of 5763 tokens after the cache fix, compared with zero before. The checkpoint now precedes the temporary empty THINK span, which disappears from assistant history. The first turn contained 5739 tokens and the panel reported 1105.4 prompt tokens/s. This single request includes a partial window.
+
+[measured] Strict live reasoning checks passed 4 of 6. HIGH returned 638 for the arithmetic expression, 166 for the Python expression and Iga for the ordering problem. OFF returned 369 for the same arithmetic expression. OFF recovered both long-context tags but added a sentence around the first, failing the exact-format check. These six cases cannot establish general reasoning parity with the original weights. See the separate held-out comparison below.
+
+## Window scheduling at 256K capacity
+
+The FWHT64 window path keeps two staging slabs. In GDP layers it runs hot expert groups while the next cold weights arrive. In MQA layers it replays attention tiles in causal order between cold groups. Each token's ten output slots grow from opposite ends for hot and cold routes. The two reductions retain their original order.
+
+[measured] The same resident model processed the same prefix twice, serial first. The comparison shares the new output indexing. This single paired observation is sensitive to clocks, thermal state and run order.
+
+| Prefix tokens | Serial seconds | Staggered seconds | Serial tok/s | Staggered tok/s |
+|---:|---:|---:|---:|---:|
+| 2048 | 3.2102 | 2.6875 | 637.97 | 762.05 |
+| 8192 | 13.5645 | 11.5761 | 603.93 | 707.66 |
+
+[measured] The final prompt argmax and 32 subsequent greedy predictions agreed. Restoring GDP and replaying 128 inputs reproduced all 128 predictions. This is a fixed fixture, not a general quality guarantee.
+
+Run the release CLI with the FWHT64 pack and `--max-ctx 262144 --bench-prefill`. For paired replay set both `NCE_GREEDY_REPLAY=1` and `NCE_COMPARE_SCHEDULE=1` in the child process. Leave `NCE_PROFILE_WINDOW` unset because synchronization changes overlap. Outside paired replay, setting `NCE_SERIAL_PREFILL=1` selects the previous order.
+
+[measured] A separate default run used 19,455,023,816 device buffer bytes at 256K. The 512-token input uses the existing 32-row path. Decode here covers just 32 generated tokens per prefix.
+
+| Prompt tokens | Prefill tok/s | Decode tok/s |
+|---:|---:|---:|
+| 512 | 145.87 | 61.79 |
+| 2048 | 754.11 | 56.40 |
+| 8192 | 710.53 | 56.27 |
+
 ## 1. Local 100-question smoke test (`scripts/eval_100q.py`)
 
 Run against live `http://127.0.0.1:8080/v1/chat/completions` (`direct=true`, `reasoning_effort=low`, `temperature=0.0`, `seed=42`).

@@ -421,38 +421,46 @@ __global__ __launch_bounds__(256) void mxfp4_gemv_indexed_kernel(
     if (lane == 0) y_short[out_i] = sum;
 }
 
-// One row per workgroup, one packed load per weight. Eight waves
-// share that row. Four live sums per lane keep the MXFP4 dot products
-// out of private memory on gfx1100. The widest input is 12288.
+// Pair adjacent output rows so both dots use the same activation loads.
+// Each lane still visits exactly the same columns in the same order.
 __global__ __launch_bounds__(256) void project32_mx(
     const uint4* p, const uint8_t* scales, const float* x, float* y,
     int rows, int blocks, int activate, int accum) {
-    __shared__ uint4 weights[384];
-    __shared__ uint8_t scale[384];
-    const int row=blockIdx.x, tid=threadIdx.x, lane=tid%32;
+    extern __shared__ uint4 weights[];
+    auto scale = reinterpret_cast<uint8_t*>(weights + 2 * blocks);
+    const int row=2*blockIdx.x, tid=threadIdx.x, lane=tid%32;
     const int first=(tid/32)*4;
-    for(int b=tid;b<blocks;b+=256) {
+    const bool paired = row + 1 < rows;
+    for(int b=tid;b<(paired ? 2 : 1)*blocks;b+=256) {
         weights[b]=p[row*blocks+b];
         scale[b]=scales[row*blocks+b];
     }
     __syncthreads();
-    float sum[4]={};
+    float sum[4]={}, other[4]={};
     for(int b=lane;b<blocks;b+=32) {
         uint4 w=weights[b];
         uint8_t s=scale[b];
+        uint4 w2=paired ? weights[b+blocks] : w;
+        uint8_t s2=paired ? scale[b+blocks] : s;
         #pragma unroll
         for(int i=0;i<4;i++) {
             const float4* vec=reinterpret_cast<const float4*>(x)+((first+i)*blocks+b)*8;
             sum[i]+=dot_mxfp4_block32_f4(w,s,vec);
+            other[i]+=dot_mxfp4_block32_f4(w2,s2,vec);
         }
     }
     #pragma unroll
     for(int i=0;i<4;i++) {
         float v=warp_reduce_sum(sum[i]);
+        float u=warp_reduce_sum(other[i]);
         if(!lane) {
             if(activate) v=sqrelu_tanh_clamp(v);
             int k=(first+i)*rows+row;
             y[k]=accum ? y[k]+v : v;
+            if(paired) {
+                if(activate) u=sqrelu_tanh_clamp(u);
+                y[k+1]=accum ? y[k+1]+u : u;
+            }
         }
     }
 }
@@ -827,6 +835,14 @@ __global__ __launch_bounds__(256) void dense_gdp_fused_kernel(RoutedW1 w1,
     const int row = tid >> 6;
     const int col = tid & 63;
     // A block owns one head for all time steps, preserving the recurrence.
+    // Each lane owns the same state cells throughout the chunk. Only the
+    // final state is observable by the next graph or a prefix checkpoint.
+    float* s_base = state + (size_t)h * (128ULL * 64ULL);
+    float s_reg[32];
+    if constexpr (!Fuse) {
+        #pragma unroll
+        for (int i = 0; i < 32; ++i) s_reg[i] = s_base[(row + i * 4) * 64 + col];
+    }
     #pragma unroll 1
     for(int t=0;t<(Fuse?1:32);++t) {
 
@@ -905,10 +921,11 @@ __global__ __launch_bounds__(256) void dense_gdp_fused_kernel(RoutedW1 w1,
     __syncthreads();
 
     float alpha = scalar_s[0];
-    float* s_base = state + (size_t)h * (128ULL * 64ULL);
-    float s_reg[32];
     #pragma unroll
-    for (int i = 0; i < 32; ++i) s_reg[i] = s_base[(row + i * 4) * 64 + col] * alpha;
+    for (int i = 0; i < 32; ++i) {
+        if constexpr (Fuse) s_reg[i] = s_base[(row + i * 4) * 64 + col];
+        s_reg[i] *= alpha;
+    }
     #pragma unroll
     for (int j = 0; j < 3; ++j) {
         float pred_p = 0.0f;
@@ -927,7 +944,7 @@ __global__ __launch_bounds__(256) void dense_gdp_fused_kernel(RoutedW1 w1,
     for (int i = 0; i < 32; ++i) {
         int r = row + i * 4;
         o_p = fmaf(s_reg[i], q_s[r], o_p);
-        s_base[r * 64 + col] = s_reg[i];
+        if constexpr (Fuse) s_base[r * 64 + col] = s_reg[i];
     }
     red[row][col] = o_p;
     __syncthreads();
@@ -950,6 +967,10 @@ __global__ __launch_bounds__(256) void dense_gdp_fused_kernel(RoutedW1 w1,
         q_in+=3072; k_in+=9216; v_in+=4608;
         beta_raw+=72; decay_raw+=24; o_gate_raw+=1536; y_out+=1536;
     }
+    }
+    if constexpr (!Fuse) {
+        #pragma unroll
+        for (int i = 0; i < 32; ++i) s_base[(row + i * 4) * 64 + col] = s_reg[i];
     }
 }
 
@@ -1543,9 +1564,13 @@ __global__ void chunk_merge(const ChunkHot* g,const float* weights,const unsigne
     float sum=0;
     for(int i=0;i<counts[t];i++) sum+=weights[t*10+i]*g->partial[t*10+i][lane][row];
     sum=warp_reduce_sum(sum);
-    wait_cold(mb+t,seq);
-    if(!lane) out[t*768+row]=sum+cold_value(mb+t,row);
+    if(mb) wait_cold(mb+t,seq);
+    if(!lane) out[t*768+row]=mb ? sum+cold_value(mb+t,row) : sum;
 }
+
+#include "stream_prefill.hip"
+#include "window_dense.hip"
+#include "pair_prefill.hip"
 
 __global__ __launch_bounds__(256) void argmax_f32_kernel(
     const float* __restrict__ logits, int n, int32_t* __restrict__ out_idx, float* __restrict__ out_val
@@ -1779,7 +1804,7 @@ int nce_mxfp4_gemv(
     if (cols % 32 != 0) return -1;
     int k_blocks = cols / 32;
     if(batch_width==32 && k_blocks>384) return -1;
-    if(batch_width==32) hipLaunchKernelGGL(project32_mx,dim3(rows),dim3(256),0,(hipStream_t)stream,
+    if(batch_width==32) hipLaunchKernelGGL(project32_mx,dim3((rows+1)/2),dim3(256),2*k_blocks*(sizeof(uint4)+1),(hipStream_t)stream,
         (const uint4*)w_packed,w_scale,x,y,rows,k_blocks,apply_sqrelu,accum);
     else hipLaunchKernelGGL(mxfp4_gemv_any_kernel, dim3((rows + 7) / 8), dim3(256), 0, (hipStream_t)stream,
         (const uint4*)w_packed, w_scale, x, y, rows, k_blocks, apply_sqrelu, accum);
@@ -2272,6 +2297,26 @@ int nce_stream_query(void* stream) {
     if (e == hipSuccess) return 0;
     if (e == hipErrorNotReady) return 1;
     return check_hip(e, "hipStreamQuery");
+}
+
+NCE_API int nce_event_create(void** out_event) {
+    hipEvent_t ev = nullptr;
+    int rc = check_hip(hipEventCreateWithFlags(&ev, hipEventDisableTiming), "hipEventCreateWithFlags");
+    *out_event = (void*)ev;
+    return rc;
+}
+
+NCE_API int nce_event_destroy(void* event) {
+    if (event) (void)hipEventDestroy((hipEvent_t)event);
+    return 0;
+}
+
+NCE_API int nce_event_record(void* event, void* stream) {
+    return check_hip(hipEventRecord((hipEvent_t)event, (hipStream_t)stream), "hipEventRecord");
+}
+
+NCE_API int nce_stream_wait_event(void* stream, void* event) {
+    return check_hip(hipStreamWaitEvent((hipStream_t)stream, (hipEvent_t)event, 0), "hipStreamWaitEvent");
 }
 
 int nce_stream_begin_capture(void* stream) {
